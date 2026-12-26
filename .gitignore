@@ -1,0 +1,9 @@
+.DS_Store
+*.app
+*.mp4
+*.mov
+*.jpg
+/Preview.png
+*.keychain-db
+*.p12
+*.pem
