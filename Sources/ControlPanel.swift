@@ -28,6 +28,7 @@ struct PanelActions {
     var openClips: () -> Void = {}
     var openGallery: () -> Void = {}
     var openYandex: () -> Void = {}
+    var installExtension: () -> Void = {}
     var openAutomation: () -> Void = {}
     var quit: () -> Void = {}
 }
@@ -370,6 +371,7 @@ struct ControlPanel: View {
             MenuRow(tr("Язык"), Language.allCases.map { ($0, $0.title) }, selected: settings.language) { settings.language = $0 }
             SwitchRow(tr("Запускать при входе в систему"), isOn: Binding(get: actions.loginEnabled, set: actions.setLogin))
             LinkButton(tr("Доступ к Spotify и Music"), actions.openAutomation)
+            LinkButton(tr("Расширение для YouTube в браузере"), actions.installExtension)
             LinkButton(tr("Подключить Яндекс Музыку"), actions.openYandex)
             Hint(np.status)
         }

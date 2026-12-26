@@ -121,15 +121,15 @@ open LyricWall.app
 </details>
 
 <details>
-<summary><b>YouTube в Firefox и Яндекс Музыка</b></summary>
+<summary><b>YouTube и Яндекс Музыка</b></summary>
 
-Для YouTube:
+Одно расширение для Chrome, Edge, Brave, Opera, Яндекс Браузера, других браузеров на Chromium и Firefox 140 или новее. Видео на YouTube можно ставить на паузу, перематывать и переключать с Touch Bar. YouTube Music в коде поддержан, но пока не проверен.
 
-1. Выполни `./LyricWall.app/Contents/MacOS/LyricWall --register-firefox`.
-2. Открой в Firefox `about:debugging#/runtime/this-firefox`.
-3. Нажми «Загрузить временное дополнение» и выбери `Firefox/manifest.json`.
+1. В LyricWall открой вкладку «Ещё» и нажми «Расширение для YouTube в браузере». В Finder откроется папка Browser Extension.
+2. **Браузеры на Chromium:** открой `chrome://extensions`, включи «Режим разработчика», нажми «Загрузить распакованное расширение» и выбери эту папку. После перезапуска браузера расширение останется.
+3. **Firefox:** открой `about:debugging#/runtime/this-firefox`, нажми «Загрузить временное дополнение» и выбери `manifest.json` из этой папки. Неподписанные дополнения Firefox удаляет при перезапуске, поэтому для постоянной установки нужна копия с подписью Mozilla.
 
-После перезапуска Firefox временное дополнение нужно загрузить снова.
+Расширение общается только с LyricWall на этом же Mac, по адресу `127.0.0.1:47831`. Сайты этим адресом пользоваться не могут.
 
 Для Яндекс Музыки открой вкладку «Ещё» и нажми «Подключить Яндекс Музыку».
 

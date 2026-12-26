@@ -121,15 +121,15 @@ Touch Bar settings stay hidden on Macs without one.
 </details>
 
 <details>
-<summary><b>YouTube in Firefox and Yandex Music</b></summary>
+<summary><b>YouTube and Yandex Music</b></summary>
 
-For YouTube:
+One extension works in Chrome, Edge, Brave, Opera, Yandex Browser, other Chromium browsers, and Firefox 140 or later. It lets the Touch Bar pause, seek and skip YouTube videos. YouTube Music is supported in the code but has not been tested yet.
 
-1. Run `./LyricWall.app/Contents/MacOS/LyricWall --register-firefox`.
-2. Open `about:debugging#/runtime/this-firefox` in Firefox.
-3. Choose Load Temporary Add-on and select `Firefox/manifest.json`.
+1. In LyricWall, open the More tab and choose YouTube browser extension. The Browser Extension folder opens in Finder.
+2. **Chromium browsers:** open `chrome://extensions`, turn on Developer mode, choose Load unpacked, and select that folder. It stays installed after a restart.
+3. **Firefox:** open `about:debugging#/runtime/this-firefox`, choose Load Temporary Add-on, and select `manifest.json` in that folder. Firefox removes unsigned add-ons when it restarts, so a permanent install needs a copy signed by Mozilla.
 
-Firefox removes a temporary add-on when it restarts.
+The extension talks only to LyricWall on the same Mac, at `127.0.0.1:47831`. Websites cannot use that address.
 
 For Yandex Music, open the More tab and choose Connect Yandex Music.
 

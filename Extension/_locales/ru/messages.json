@@ -1,0 +1,10 @@
+{
+  "name": { "message": "LyricWall для YouTube" },
+  "description": { "message": "Показывает текст песен с YouTube и YouTube Music в LyricWall на этом Mac." },
+  "connected": { "message": "LyricWall на связи" },
+  "offline": { "message": "LyricWall не открыт" },
+  "offlineHelp": { "message": "Открой LyricWall на этом Mac. Связь восстановится сама." },
+  "nothing": { "message": "Включи песню на YouTube или YouTube Music." },
+  "access": { "message": "Разрешить доступ к YouTube" },
+  "accessHelp": { "message": "Браузер ещё не дал расширению доступ к YouTube." }
+}

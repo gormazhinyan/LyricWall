@@ -630,6 +630,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSWorkspace.shared.open(dir)
         }
         a.openGallery = closing { [weak self] in self?.showStyleGallery() }
+        a.installExtension = closing { [weak self] in self?.showExtensionHelp() }
         a.openYandex = closing { [weak self] in self?.openYandexAccess() }
         a.openAutomation = closing { [weak self] in self?.openAutomation() }
         a.quit = { NSApp.terminate(nil) }
@@ -714,6 +715,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             a.runModal()
         }
     }
+    private func showExtensionHelp() {
+        let a = NSAlert()
+        do {
+            let folder = try ExtensionFiles.install()
+            NSWorkspace.shared.activateFileViewerSelecting([folder])
+            a.messageText = tr("Расширение для YouTube")
+            a.informativeText = tr("Chrome, Яндекс Браузер, Edge, Opera, Brave:") + "\n" + tr("1. Открой страницу chrome://extensions.") + "\n"
+                + tr("2. Включи «Режим разработчика».") + "\n" + tr("3. Нажми «Загрузить распакованное расширение» и выбери папку Browser Extension, она открыта в Finder.") + "\n\n"
+                + tr("Firefox: about:debugging → Этот Firefox → Загрузить временное дополнение → файл manifest.json из той же папки.")
+            a.addButton(withTitle: tr("Понятно"))
+            a.addButton(withTitle: tr("Скопировать chrome://extensions"))
+        } catch {
+            a.messageText = tr("Не удалось подготовить расширение")
+            a.informativeText = error.localizedDescription
+        }
+        NSApp.activate()
+        if a.runModal() == .alertSecondButtonReturn {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString("chrome://extensions", forType: .string)
+        }
+    }
+
     @objc private func openYandexAccess() {
         let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         if AXIsProcessTrustedWithOptions(prompt) { return }
@@ -732,20 +755,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 @main
 struct LyricWallMain {
     static func main() {
-        do {
-            let arguments = CommandLine.arguments
-            if arguments.count == 3 && arguments[2] == FirefoxYouTube.extensionID {
-                try FirefoxYouTube.runHost()
-                return
-            }
-            if arguments.dropFirst() == ["--register-firefox"] {
-                try FirefoxYouTube.register()
-                return
-            }
-        } catch {
-            FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
-            Foundation.exit(1)
-        }
+        if BrowserBridge.isOldHostLaunch(CommandLine.arguments) { return }
+        BrowserBridge.removeOldHost()
+        if ExtensionFiles.isInstalled { try? ExtensionFiles.install() }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate

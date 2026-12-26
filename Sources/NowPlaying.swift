@@ -158,6 +158,13 @@ final class NowPlaying: ObservableObject {
         }
         observers = [musicObs, spotifyObs]
 
+        BrowserBridge.shared.onChange = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.readBrowser()
+                self?.applyCombined()
+            }
+        }
+        BrowserBridge.shared.start()
         poll()
         let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
@@ -231,9 +238,7 @@ final class NowPlaying: ObservableObject {
                 }
             }
         }
-        browserResult = FirefoxYouTube.candidate()
-        browserStatus = browserResult != nil ? "YouTube (Firefox)"
-            : (running.contains("org.mozilla.firefox") ? tr("YouTube: жду данные Firefox") : "")
+        readBrowser()
         if yandexPID == nil {
             yandexResult = nil
             yandexStatus = ""
@@ -254,6 +259,11 @@ final class NowPlaying: ObservableObject {
                 self.applyCombined()
             }
         }
+    }
+
+    private func readBrowser() {
+        browserResult = BrowserBridge.shared.candidate()
+        browserStatus = browserResult != nil ? "YouTube: OK" : (BrowserBridge.shared.isConnected ? tr("YouTube: жду песню") : "")
     }
 
     private func applyCombined() {
@@ -345,7 +355,7 @@ final class NowPlaying: ObservableObject {
         let at: Date = c.at
         let predicted = position(at: at)
         let changed: Bool = c.track != track
-        let tolerance = c.playerID == YandexPlayback.bundleID ? 1.2 : 0.25
+        let tolerance = c.playerID == YandexPlayback.bundleID ? 1.2 : c.playerID == BrowserBridge.playerID ? 0.35 : 0.25
         if changed || c.playerID != playerID || c.rate != playbackRate || c.playing != isPlaying || abs(predicted - c.position) > tolerance {
             basePosition = c.position
             baseDate = at
@@ -365,8 +375,10 @@ final class NowPlaying: ObservableObject {
         return players.first(where: { $0.bundleID == pid })?.appName
     }
 
+    private var isBrowser: Bool { playerID == BrowserBridge.playerID }
+
     func seek(by x: Double) {
-        guard let app = appName, track != nil else { return }
+        guard appName != nil || isBrowser, track != nil else { return }
         let now = Date()
         let dur: Double = track?.duration ?? 0
         var target: Double = max(0, position(at: now) + x)
@@ -374,6 +386,7 @@ final class NowPlaying: ObservableObject {
         basePosition = target
         baseDate = now
         seekLock = now
+        guard let app = appName else { return BrowserBridge.shared.send(BrowserCommand(type: "seek", to: target)) }
         let value = String(format: "%.2f", target)
         let src = "tell application \"\(app)\" to set player position to \(value)"
         queue.async {
@@ -387,7 +400,11 @@ final class NowPlaying: ObservableObject {
     func previousTrack() { runPlayerCommand("previous track") }
 
     private func runPlayerCommand(_ cmd: String) {
-        guard let app = appName else { return }
+        guard let app = appName else {
+            let names = ["playpause": "toggle", "next track": "next", "previous track": "previous"]
+            if isBrowser, let name = names[cmd] { BrowserBridge.shared.send(BrowserCommand(type: name)) }
+            return
+        }
         let src = "tell application \"\(app)\" to \(cmd)"
         queue.async { [weak self] in
             _ = OSA.run(src, timeout: 5)
@@ -398,7 +415,8 @@ final class NowPlaying: ObservableObject {
 
     func artworkData() async -> Data? {
         guard let pid = playerID, let track else { return nil }
-        if pid == FirefoxYouTube.playerID, let key = track.sourceKey, key.hasPrefix("youtube|") {
+        if pid == BrowserBridge.playerID, let page = track.artworkPage { return await PlaybackArtwork.image(at: page) }
+        if pid == BrowserBridge.playerID, let key = track.sourceKey, key.hasPrefix("youtube|") {
             let id = key.dropFirst("youtube|".count)
             if let url = URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg") {
                 return await PlaybackArtwork.image(at: url)

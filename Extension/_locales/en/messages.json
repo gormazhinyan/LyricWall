@@ -1,0 +1,10 @@
+{
+  "name": { "message": "LyricWall for YouTube" },
+  "description": { "message": "Shows lyrics for YouTube and YouTube Music in LyricWall on this Mac." },
+  "connected": { "message": "Connected to LyricWall" },
+  "offline": { "message": "LyricWall is not open" },
+  "offlineHelp": { "message": "Open LyricWall on this Mac. The connection comes back by itself." },
+  "nothing": { "message": "Play a song on YouTube or YouTube Music." },
+  "access": { "message": "Allow access to YouTube" },
+  "accessHelp": { "message": "The browser has not given the extension access to YouTube yet." }
+}

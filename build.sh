@@ -20,6 +20,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create "$WORK"/LyricWall-* -output "$APP/Contents/MacOS/LyricWall"
 cp Info.plist "$APP/Contents/Info.plist"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
+cp -R Extension "$APP/Contents/Resources/Extension"
 if [ -f AppIcon.png ]; then
   ICONSET="$WORK/AppIcon.iconset"
   mkdir -p "$ICONSET"
