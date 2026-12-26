@@ -1,50 +1,100 @@
-# LyricWall
+<div align="center">
 
-[Русский](README.ru.md)
+<img src="docs/hero.png" alt="LyricWall" width="100%">
 
-Synced lyrics and live wallpaper for the Mac desktop. LyricWall reads the current song from Spotify or Apple Music, finds timed lyrics, and draws them over a wallpaper that picks up the colors of the album cover.
+<br><br>
 
-![Control panel](docs/panel.png)
+![macOS](https://img.shields.io/badge/macOS-14%2B-8A5CF6?style=flat-square&logo=apple&logoColor=white) ![Swift](https://img.shields.io/badge/Swift-5-F05138?style=flat-square&logo=swift&logoColor=white) ![Metal](https://img.shields.io/badge/Metal-24%20scenes-E0457B?style=flat-square) ![Processors](https://img.shields.io/badge/Apple%20Silicon%20%7C%20Intel-3B2A6B?style=flat-square) ![Languages](https://img.shields.io/badge/EN%20%7C%20RU-FF8A5C?style=flat-square)
 
-## Features
+**Synced lyrics and live wallpaper for the Mac desktop and Touch Bar**
 
-- **Lyrics:** 46 styles, including a cover-and-lines view like Apple Music, karaoke, neon and paper cutouts.
-- **Wallpaper:** 24 animated Metal scenes that can react to sound and weather.
-- **Touch Bar:** lyrics with a light sweep across the letters, equalizers, backgrounds, and gestures for seeking, volume and lyrics timing.
-- **Screen saver:** lyrics, wallpaper or your own video.
-- **Clips:** 15-second vertical or horizontal recordings (macOS 15 and later).
-- **Languages:** English and Russian.
+English · [Русский](README.ru.md)
 
-![Lyrics styles](docs/styles.png)
+</div>
 
-![Cover and lines style](docs/apple-music-style.png)
+<br>
 
-## Requirements
+<div align="center"><img src="docs/demo.gif" alt="Lyrics scrolling next to the album cover" width="760"></div>
 
-| | |
+## What it does
+
+LyricWall reads the current song from Spotify or Apple Music, finds its timed lyrics, and draws them on your desktop. The wallpaper, the panel and the Touch Bar all take their colors from the album cover.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🎤 Lyrics
+46 styles: a cover with scrolling lines like Apple Music, karaoke, neon, paper tickets, a fisheye lens and more. Light moves through each word as it is sung.
+
+</td>
+<td width="50%" valign="top">
+
+### 🌌 Wallpaper
+24 live Metal scenes. They can react to the music, follow the weather in your city, or be replaced with your own video.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🎹 Touch Bar
+Lyrics on the bar with equalizers, backgrounds and gestures. It draws on its own thread, so it stays smooth while the desktop is busy.
+
+</td>
+<td valign="top">
+
+### 🌙 Screen saver and clips
+Turn the lyrics or a video into a screen saver, and record 15-second clips in vertical or horizontal format.
+
+</td>
+</tr>
+</table>
+
+## Lyrics styles
+
+<div align="center"><img src="docs/styles.gif" alt="Lyrics styles" width="860"></div>
+
+## Touch Bar
+
+<div align="center"><img src="docs/touchbar.gif" alt="Touch Bar" width="860"></div>
+
+| Gesture | Action |
 |---|---|
-| macOS | 14 Sonoma or later |
-| Processor | Apple Silicon or Intel |
-| Player | Spotify or Apple Music. YouTube in Firefox and Yandex Music are optional |
-| Touch Bar | Optional. Its settings stay hidden on Macs without one |
+| Tap | Pause or resume |
+| Double tap | 10 seconds back or forward |
+| Swipe | Next or previous track |
+| Hold and drag | Seek under your finger |
+| Two-finger drag | Volume |
+| Two-finger tap | Shift the lyrics by 0.1 s |
 
-LyricWall has been run on macOS 15.8 on an Intel MacBook Pro. The Apple Silicon and macOS 14 builds compile, but have not been tested on real machines yet.
+## Wallpaper
+
+Twelve of the 24 scenes, all colored by the same cover:
+
+<div align="center"><img src="docs/wallpapers.png" alt="Wallpaper" width="860"></div>
+
+## Control panel
+
+Click the note icon in the menu bar. Wallpaper previews are rendered live from the current song, and lyrics styles move when you point at them.
+
+<div align="center"><img src="docs/panel.png" alt="Control panel" width="860"></div>
 
 ## Build
 
-You need the Xcode Command Line Tools (`xcode-select --install`).
+You need macOS 14 or later and the Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
-./build.sh             # for this Mac
-./build.sh universal   # for Apple Silicon and Intel
+git clone https://github.com/gormazhinyan/LyricWall.git
+cd LyricWall
+./build.sh
 open LyricWall.app
 ```
 
-The app appears as a note icon in the menu bar. Click it to open the control panel, or right-click for a short menu.
+For one app that runs on both Apple Silicon and Intel, use `./build.sh universal`.
 
-Without a signing certificate the build is signed ad hoc, and macOS may ask for permissions again after each build. The app is not notarized, so another Mac will warn about an unknown developer.
-
-## Permissions
+<details>
+<summary><b>Permissions</b></summary>
 
 | Permission | Why |
 |---|---|
@@ -52,7 +102,28 @@ Without a signing certificate the build is signed ad hoc, and macOS may ask for 
 | Screen & System Audio Recording | React to sound and record clips |
 | Accessibility | Yandex Music only |
 
-## YouTube in Firefox
+Without a signing certificate the build is signed ad hoc, and macOS may ask for permissions again after each build. The app is not notarized, so another Mac will warn about an unknown developer.
+
+</details>
+
+<details>
+<summary><b>Compatibility</b></summary>
+
+| | Status |
+|---|---|
+| macOS 15, Intel | Works, tested on a 2016 MacBook Pro. Apple does not officially support macOS 15 on that model |
+| Apple Silicon | Builds, not tested on a real Mac yet |
+| macOS 14 | Builds, not tested on a real Mac yet. Clip recording needs macOS 15 |
+| macOS 13 and earlier | Not supported |
+
+Touch Bar settings stay hidden on Macs without one.
+
+</details>
+
+<details>
+<summary><b>YouTube in Firefox and Yandex Music</b></summary>
+
+For YouTube:
 
 1. Run `./LyricWall.app/Contents/MacOS/LyricWall --register-firefox`.
 2. Open `about:debugging#/runtime/this-firefox` in Firefox.
@@ -60,16 +131,31 @@ Without a signing certificate the build is signed ad hoc, and macOS may ask for 
 
 Firefox removes a temporary add-on when it restarts.
 
-## Network
+For Yandex Music, open the More tab and choose Connect Yandex Music.
+
+</details>
+
+<details>
+<summary><b>Network and privacy</b></summary>
 
 - Lyrics come from [LRCLIB](https://lrclib.net). The song title, artist, album and duration are sent to find them.
 - Weather comes from [Open-Meteo](https://open-meteo.com), only when you turn it on. The city name is sent.
 - Covers are loaded from the player or from the service that is playing.
 
-## Known limits
+</details>
+
+<details>
+<summary><b>Known limits</b></summary>
 
 - Lyrics on the Touch Bar use a private macOS interface that Apple may change.
 - With Cover on the lock screen turned on, LyricWall replaces the system wallpaper and puts yours back when it quits. If it is force quit, open it and quit normally.
 - Some songs have no timed lyrics.
 
-LyricWall is not affiliated with Apple, Spotify or Yandex.
+</details>
+
+<div align="center">
+<br>
+<img src="docs/icon.png" alt="" width="72">
+<br>
+<sub>The cover, song and lyrics in the pictures were made for this page. LyricWall is not affiliated with Apple, Spotify or Yandex.</sub>
+</div>
