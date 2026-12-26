@@ -172,7 +172,7 @@ final class BrowserBridge: @unchecked Sendable {
         guard let id = m.id, id.range(of: #"^[a-zA-Z0-9_-]{11}$"#, options: .regularExpression) != nil,
               let title = m.title, !title.isEmpty, title.count <= 300,
               let artist = m.artist, !artist.isEmpty, artist.count <= 200,
-              let duration = m.duration, duration.isFinite, duration > 0,
+              let duration = m.duration, duration.isFinite, duration > 0, duration <= 172_800,
               let position = m.position, position.isFinite, position >= 0, position <= duration + 1 else { return nil }
         let rate = m.rate.map { $0.isFinite && (0.1...16).contains($0) ? $0 : 1 } ?? 1
         let sent = m.at.map { Date(timeIntervalSince1970: $0 / 1000) } ?? now
@@ -180,7 +180,7 @@ final class BrowserBridge: @unchecked Sendable {
         let names = normalized(title: title, artist: artist)
         var track = TrackInfo(title: names.title, artist: names.artist, album: String((m.album ?? "").prefix(300)), duration: duration, sourceKey: "youtube|" + id)
         if let cover = m.cover.flatMap(URL.init(string:)), cover.scheme == "https", let host = cover.host,
-           host.hasSuffix(".googleusercontent.com") || host.hasSuffix(".ytimg.com") { track.artworkPage = cover }
+           ["lh3.googleusercontent.com", "yt3.googleusercontent.com", "yt3.ggpht.com", "i.ytimg.com"].contains(host), cover.port == nil { track.artworkPage = cover }
         return Source(track: track, playing: m.playing ?? false, position: position, rate: rate, at: at, seen: now, started: now)
     }
 

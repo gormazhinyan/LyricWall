@@ -38,16 +38,30 @@ enum PlaybackArtwork {
     }
 
     static func image(at url: URL) async -> Data? {
-        guard let (data, response) = await fetch(url), data.count < 6_000_000,
+        guard let (data, response) = await fetch(url, limit: 6_000_000, sameHost: true),
               response.mimeType?.hasPrefix("image/") == true else { return nil }
         return data
     }
 
-    private static func fetch(_ url: URL) async -> (Data, HTTPURLResponse)? {
+    private final class StayOnHost: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? {
+            request.url?.scheme == "https" && request.url?.host == response.url?.host ? request : nil
+        }
+    }
+
+    private static func fetch(_ url: URL, limit: Int = 3_000_000, sameHost: Bool = false) async -> (Data, HTTPURLResponse)? {
         var request = URLRequest(url: url)
         request.timeoutInterval = 8
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              let http = response as? HTTPURLResponse, http.statusCode == 200 else { return nil }
+        guard let (bytes, response) = try? await URLSession.shared.bytes(for: request, delegate: sameHost ? StayOnHost() : nil),
+              let http = response as? HTTPURLResponse, http.statusCode == 200, http.expectedContentLength <= Int64(limit) else { return nil }
+        var data = Data()
+        do {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count > limit { return nil }
+            }
+        } catch { return nil }
         return (data, http)
     }
 }

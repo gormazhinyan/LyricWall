@@ -152,7 +152,7 @@ final class LyricsStore: ObservableObject {
         var items = [URLQueryItem(name: "track_name", value: t.title),
                      URLQueryItem(name: "artist_name", value: t.artist)]
         if !t.album.isEmpty { items.append(URLQueryItem(name: "album_name", value: t.album)) }
-        if t.duration > 0 { items.append(URLQueryItem(name: "duration", value: String(Int(t.duration.rounded())))) }
+        if t.duration > 0 { items.append(URLQueryItem(name: "duration", value: String(Int(min(t.duration, 172_800).rounded())))) }
         guard let d = try await request("/api/get", items) else { return nil }
         return try JSONDecoder().decode(LRCRecord.self, from: d)
     }
