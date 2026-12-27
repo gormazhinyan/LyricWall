@@ -191,7 +191,7 @@ final class WordListener {
         ear.cancel()
         Task { @MainActor in
             let result = await Task.detached(priority: .utility) { try? WordAligner.run(text.text, samples: recording.samples) }.value
-            log.notice("Words: \(result == nil ? "rejected" : "ready", privacy: .public) \(now.title, privacy: .public)")
+            log.notice("Words: \(result == nil ? "rejected" : "ready", privacy: .public)")
             store.setWords(result, for: now, base: text)
             busy = false
             track = nil

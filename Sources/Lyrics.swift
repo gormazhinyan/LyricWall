@@ -218,7 +218,7 @@ final class LyricsStore: ObservableObject {
         let mins: Double = Double(ns.substring(with: m.range(at: 1))) ?? 0
         let secStr = ns.substring(with: m.range(at: 2)).replacingOccurrences(of: ":", with: ".")
         let secs: Double = Double(secStr) ?? 0
-        return mins * 60 + secs
+        return min(86_400, mins * 60 + secs)
     }
 
     nonisolated static func parseWords(_ rest: String, _ re: NSRegularExpression) -> ([String], [Double?], Double?) {
@@ -270,6 +270,7 @@ final class LyricsStore: ObservableObject {
         var shift: Double = 0
         if let tag = s.range(of: #"\[offset:\s*[+-]?\d+\s*\]"#, options: [.regularExpression, .caseInsensitive]) {
             shift = (Double(s[tag].filter { $0.isNumber || $0 == "-" }) ?? 0) / 1000
+            shift = min(60, max(-60, shift))
         }
         var out: [RawLine] = []
         for raw in s.components(separatedBy: .newlines) {

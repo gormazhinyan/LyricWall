@@ -24,8 +24,15 @@ enum WordSync {
         return out.joined(separator: "\n")
     }
 
+    static let longest = 86_400_000.0
+
+    static func time(_ value: Substring) -> Double? {
+        guard let ms = Double(value), ms.isFinite, ms >= 0, ms <= longest else { return nil }
+        return ms
+    }
+
     static func stamp(_ ms: Double) -> String {
-        let total = max(0, Int(ms.rounded()))
+        let total = ms.isFinite ? Int(min(max(0, ms), longest).rounded()) : 0
         return String(format: "%02d:%02d.%03d", total / 60_000, total / 1000 % 60, total % 1000)
     }
 
@@ -60,11 +67,11 @@ enum WordSync {
             } else if inWords, indent >= 2, !lines[n].words.isEmpty {
                 let w = lines[n].words.count - 1
                 if key == "text" { lines[n].words[w].text = scalar(value) }
-                if key == "start_ms" { lines[n].words[w].start = Double(value) }
+                if key == "start_ms" { lines[n].words[w].start = time(value) }
             } else {
                 if key == "text" { lines[n].text = scalar(value) }
-                if key == "start_ms" { lines[n].start = Double(value) }
-                if key == "end_ms" { lines[n].end = Double(value) }
+                if key == "start_ms" { lines[n].start = time(value) }
+                if key == "end_ms" { lines[n].end = time(value) }
             }
         }
         return lines

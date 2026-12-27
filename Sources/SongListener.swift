@@ -61,9 +61,10 @@ final class SongListener: @unchecked Sendable {
 
     func clock(position p: Double, playing on: Bool) {
         lock.withLock {
-            position = p
+            let known = p.isFinite && p >= 0 && p <= Double(heard.count) / 10 + 5
+            position = known ? p : 0
             at = CACurrentMediaTime()
-            playing = on
+            playing = on && known
         }
     }
 
@@ -73,7 +74,7 @@ final class SongListener: @unchecked Sendable {
 
     func add(_ input: UnsafeBufferPointer<Float>, time: Double) {
         lock.withLock {
-            guard !samples.isEmpty, playing, abs(time - at) < 2 else {
+            guard !samples.isEmpty, playing, time.isFinite, abs(time - at) < 2 else {
                 cursor = nil
                 tail = []
                 return
