@@ -45,11 +45,30 @@ Lyrics on the bar with equalizers, backgrounds and gestures. It draws on its own
 <td valign="top">
 
 ### 🌙 Screen saver and clips
-Turn the lyrics or a video into a screen saver, and record clips with sound, from 10 to 60 seconds, in vertical or horizontal format.
+Turn the lyrics or a video into a screen saver, and record clips with sound: 10, 15, 30 or 60 seconds, vertical or horizontal.
 
 </td>
 </tr>
 </table>
+
+## Words follow the voice
+
+<div align="center"><img src="docs/words.svg" alt="The voice, an estimate from line timing, and real word timing" width="860"></div>
+
+Lyrics databases usually store only when a line starts, so the highlight moves evenly even when the singer holds the first word. LyricWall fixes this in two ways:
+
+1. **It uses the timing of each word from LRCLIB** when it is available.
+2. **It listens to the song** when it is not. Play the song to the end once, and about a minute later the words are in place. This needs an [extra setup step](#word-timing-from-the-song).
+
+The Lyrics tab in the panel shows where the text came from and whether its words are exact.
+
+### When lyrics are missing or wrong
+
+- If LRCLIB has no timing, LyricWall searches NetEase and lyrics.ovh.
+- Lyrics without timing scroll along the length of the song.
+- Timing from a different version of the song is not used.
+- You can add your own `.lrc` or `.txt` file.
+- Found lyrics stay on your Mac and open offline.
 
 ## Lyrics styles
 
@@ -93,13 +112,24 @@ open LyricWall.app
 
 For one app that runs on both Apple Silicon and Intel, use `./build.sh universal`.
 
+### Word timing from the song
+
+Optional. It needs `cmake` and 190 MB for the model. Run it once and build the app again:
+
+```bash
+./Aligner/build.sh
+./build.sh
+```
+
+The script builds a small tool based on [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Then turn on React to sound in the Wallpaper tab. Accuracy depends on the song: some words can still be off in a loud mix or fast rap. In a test on one song, the share of words lit on time (within 0.3 s) rose from 33 to 63%.
+
 <details>
 <summary><b>Permissions</b></summary>
 
 | Permission | Why |
 |---|---|
 | Automation: Spotify, Music | Read the current song and control playback |
-| Screen & System Audio Recording | React to sound and record clips |
+| Screen & System Audio Recording | React to sound, time words from the song and record clips |
 | Accessibility | Yandex Music only |
 
 Without a signing certificate the build is signed ad hoc, and macOS may ask for permissions again after each build. The app is not notarized, so another Mac will warn about an unknown developer.
@@ -139,8 +169,8 @@ For Yandex Music, open the More tab and choose Connect Yandex Music.
 <summary><b>Network and privacy</b></summary>
 
 - Lyrics come from [LRCLIB](https://lrclib.net). The song title, artist, album and duration are sent to find them. If it has no synced lyrics, the title and artist are sent to NetEase and then to [lyrics.ovh](https://lyrics.ovh). Found lyrics are kept on your Mac in `~/Library/Application Support/LyricWall/Lyrics`.
-- When only line timing is available, LyricWall can listen to a song once and place the words itself. Run `Aligner/build.sh` once (needs `cmake`): it builds a tool based on [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and downloads a 190 MB model. Audio stays on your Mac and is deleted right after. “React to sound” must be on.
-- To use your own lyrics, click “Use a file…” in the panel or put `Artist - Title.lrc` into the `My Lyrics` folder there.
+- When LyricWall listens to a song, the audio is processed on your Mac and the recording is deleted right after.
+- Your own lyrics are in the `My Lyrics` folder there. You can put files named `Artist - Title.lrc` into it.
 - Weather comes from [Open-Meteo](https://open-meteo.com), only when you turn it on. The city name is sent.
 - Covers are loaded from the player or from the service that is playing.
 
@@ -152,6 +182,8 @@ For Yandex Music, open the More tab and choose Connect Yandex Music.
 - Lyrics on the Touch Bar use a private macOS interface that Apple may change.
 - With Cover on the lock screen turned on, LyricWall replaces the system wallpaper and puts yours back when it quits. If it is force quit, open it and quit normally.
 - Some songs have no timed lyrics.
+- A clip records all sound from the Mac, including notifications.
+- A vertical clip cuts out the middle of the screen, so a style with centered text works best.
 
 </details>
 
