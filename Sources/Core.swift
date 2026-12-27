@@ -357,6 +357,8 @@ final class Settings: ObservableObject {
     @Published var language: Language { didSet { d.set(language.rawValue, forKey: Language.key) } }
     @Published var eco: Bool { didSet { d.set(eco, forKey: "eco") } }
     @Published var hiRes: Bool { didSet { d.set(hiRes, forKey: "hiRes") } }
+    @Published var clipSeconds: Int { didSet { d.set(clipSeconds, forKey: "clipSeconds") } }
+    @Published var listenWords: Bool { didSet { d.set(listenWords, forKey: "listenWords") } }
     @Published var audioReactive: Bool { didSet { d.set(audioReactive, forKey: "audioReactive") } }
     @Published var dropFlash: Bool { didSet { d.set(dropFlash, forKey: "dropFlash"); pushShared() } }
     @Published var showVinyl: Bool { didSet { d.set(showVinyl, forKey: "showVinyl") } }
@@ -476,6 +478,9 @@ final class Settings: ObservableObject {
         language = Language.chosen
         eco = d.object(forKey: "eco") as? Bool ?? false
         hiRes = d.object(forKey: "hiRes") as? Bool ?? false
+        let clip = d.integer(forKey: "clipSeconds")
+        clipSeconds = Recorder.lengths.contains(clip) ? clip : 15
+        listenWords = d.object(forKey: "listenWords") as? Bool ?? true
         audioReactive = d.object(forKey: "audioReactive") as? Bool ?? false
         dropFlash = d.object(forKey: "dropFlash") as? Bool ?? true
         showVinyl = d.object(forKey: "showVinyl") as? Bool ?? true

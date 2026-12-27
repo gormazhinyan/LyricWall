@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let coverStore = CoverStore()
     lazy var clock = LyricsClock(np: np, store: lyrics, settings: settings)
     let audioTap = AudioTap()
+    private var wordListener: WordListener?
     let weather = WeatherService()
     let recorder = Recorder()
 
@@ -101,6 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         touchBarLyrics?.setEnabled(settings.touchBar)
 
         if settings.audioReactive { startAudio() }
+        wordListener = WordListener(np: np, store: lyrics, settings: settings, ear: audioTap.listener)
+        wordListener?.hold = { [weak self] in self?.recorder.isRecording == true }
         if settings.lockWallpaper { saveOriginalWallpapers() }
         showVideoStill()
         weather.configure(enabled: settings.weatherOn, city: settings.weatherCity)
@@ -494,7 +497,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.recordStarted = Date()
                 self.setStatusIcon(recording: true)
                 self.recordTask = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 15_000_000_000)
+                    try? await Task.sleep(for: .seconds(self.settings.clipSeconds))
                     if Task.isCancelled { return }
                     await self.finishRecording()
                 }
@@ -526,7 +529,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         p.animates = true
         p.appearance = NSAppearance(named: .darkAqua)
         p.contentSize = NSSize(width: ControlPanel.size.width, height: ControlPanel.size.height)
-        p.contentViewController = NSHostingController(rootView: ControlPanel(np: np, settings: settings, cover: coverStore, thumbs: thumbs, actions: panelActions()))
+        p.contentViewController = NSHostingController(rootView: ControlPanel(np: np, lyrics: lyrics, settings: settings, cover: coverStore, thumbs: thumbs, actions: panelActions()))
         return p
     }
 
@@ -617,6 +620,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             applyVideo(mode)
         }
         a.chooseVideo = closing { [weak self] in self?.chooseVideo() }
+        a.chooseLyrics = closing { [weak self] in self?.chooseLyrics() }
+        a.removeLyrics = { [weak self] in self?.removeLyrics() }
+        a.reloadLyrics = { [weak self] in self?.reloadLyrics(fresh: true) }
         a.setLockCover = { [weak self] v in self?.setLockCover(v) }
         a.startSaver = closing { [weak self] in self?.showSaver() }
         a.setTouchBar = { [weak self] v in self?.settings.touchBar = v; self?.touchBarLyrics?.setEnabled(v) }
@@ -690,6 +696,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         settings.videoPath = url.path
         applyVideo(settings.videoMode == 0 ? 2 : settings.videoMode)
+    }
+    private func chooseLyrics() {
+        guard let track = np.track else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "lrc") ?? .plainText, .plainText]
+        panel.message = "\(track.artist) — \(track.title)"
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try LyricsLibrary.add(url, for: track) } catch { return showLyricsError(error) }
+        reloadLyrics()
+    }
+    private func removeLyrics() {
+        guard let track = np.track else { return }
+        do { try LyricsLibrary.removeMine(track) } catch { return showLyricsError(error) }
+        reloadLyrics()
+    }
+    private func reloadLyrics(fresh: Bool = false) {
+        guard let track = np.track else { return }
+        Task { @MainActor in
+            await lyrics.load(for: track, fresh: fresh)
+            applyMood(for: track)
+        }
+    }
+    private func showLyricsError(_ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = tr("Не получилось с файлом текста")
+        alert.informativeText = error.localizedDescription
+        NSApp.activate()
+        alert.runModal()
     }
     private func applyVideo(_ mode: Int) {
         settings.videoMode = mode

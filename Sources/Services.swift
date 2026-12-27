@@ -120,160 +120,161 @@ final class WeatherService {
 
 @MainActor
 final class Recorder {
-    private var box: Any?
-
-    static var isSupported: Bool {
-        if #available(macOS 15.0, *) { return true }
-        return false
-    }
+    static let lengths = [10, 15, 30, 60]
+    private let clip = ClipRecorder()
 
     nonisolated static var folder: URL {
         FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0].appendingPathComponent("LyricWall", isDirectory: true)
     }
 
-    var isRecording: Bool {
-        if #available(macOS 15.0, *) { return (box as? ClipRecorder)?.isRecording == true }
-        return false
-    }
-
-    func start(vertical: Bool) async throws {
-        guard #available(macOS 15.0, *) else { throw LWError(tr("Запись клипа работает на macOS 15 и новее.")) }
-        let clip = box as? ClipRecorder ?? ClipRecorder()
-        box = clip
-        _ = try await clip.start(vertical: vertical)
-    }
-
-    func stop() async -> (URL?, String?) {
-        guard #available(macOS 15.0, *), let clip = box as? ClipRecorder else { return (nil, tr("Запись не идёт")) }
-        return await clip.stop()
-    }
+    var isRecording: Bool { clip.isRecording }
+    func start(vertical: Bool) async throws { try await clip.start(vertical: vertical) }
+    func stop() async -> (URL?, String?) { await clip.stop() }
 }
 
-@available(macOS 15.0, *)
-final class ClipRecorder: NSObject, SCRecordingOutputDelegate, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
-    private var stream: SCStream?
-    private var output: SCRecordingOutput?
-    private let lock = NSLock()
-    private var finished = false
+final class ClipRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+    private let queue = DispatchQueue(label: "lyricwall.clip", qos: .userInitiated)
+    private var picture: SCStream?
+    private var sound: SCStream?
+    private var writer: AVAssetWriter?
+    private var frames: AVAssetWriterInput?
+    private var audio: AVAssetWriterInput?
+    private var began: CMTime?
+    private var lastFrame = CMTime.zero
     private var failure: String?
-    private let queue = DispatchQueue(label: "lyricwall.clip")
-    private(set) var url: URL?
+    private var active = false
 
-    var isRecording: Bool { stream != nil }
+    var isRecording: Bool { active }
 
-    func start(vertical: Bool) async throws -> URL {
-        if stream != nil { throw LWError(tr("Запись уже идёт")) }
+    func start(vertical: Bool) async throws {
+        if active { throw LWError(tr("Запись уже идёт")) }
+        active = true
+        do { try await open(vertical: vertical) } catch {
+            await close()
+            queue.sync { writer?.cancelWriting(); writer = nil }
+            active = false
+            throw error
+        }
+    }
+
+    private func open(vertical: Bool) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let mainID = CGMainDisplayID()
         guard let display = content.displays.first(where: { $0.displayID == mainID }) ?? content.displays.first else {
             throw LWError(tr("Не найден дисплей"))
         }
-        let myPID = ProcessInfo.processInfo.processIdentifier
-        let mine: [SCWindow] = content.windows.filter { w in
-            w.owningApplication?.processID == myPID && w.windowLayer < 20
-        }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let mine = content.windows.filter { $0.owningApplication?.processID == pid && $0.windowLayer < 20 }
         if mine.isEmpty { throw LWError(tr("Не нашёл окна обоев для записи")) }
-        let filter = SCContentFilter(display: display, including: mine)
 
         let cfg = SCStreamConfiguration()
-        let W = CGFloat(display.width)
-        let H = CGFloat(display.height)
+        let w = CGFloat(display.width)
+        let h = CGFloat(display.height)
         if vertical {
-            let cw: CGFloat = min(W, H * 9.0 / 16.0)
-            cfg.sourceRect = CGRect(x: (W - cw) / 2, y: 0, width: cw, height: H)
+            let cut = min(w, h * 9 / 16)
+            cfg.sourceRect = CGRect(x: (w - cut) / 2, y: 0, width: cut, height: h)
             cfg.width = 1080
             cfg.height = 1920
         } else {
             cfg.width = 1920
-            let h: Int = Int(1920.0 * H / max(W, 1))
-            cfg.height = h - (h % 2)
+            cfg.height = Int(1920 * h / max(w, 1)) / 2 * 2
         }
-        cfg.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+        cfg.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+        cfg.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        cfg.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
         cfg.showsCursor = false
-        cfg.capturesAudio = true
-        cfg.sampleRate = 48000
-        cfg.channelCount = 2
-        cfg.excludesCurrentProcessAudio = true
-        cfg.queueDepth = 6
+        cfg.queueDepth = 8
 
-        let dir = Recorder.folder
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let hear = SCStreamConfiguration()
+        hear.capturesAudio = true
+        hear.excludesCurrentProcessAudio = true
+        hear.sampleRate = 48_000
+        hear.channelCount = 2
+        hear.width = 2
+        hear.height = 2
+        hear.minimumFrameInterval = CMTime(value: 1, timescale: 1)
+
+        try FileManager.default.createDirectory(at: Recorder.folder, withIntermediateDirectories: true)
         let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
         df.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-        let file = dir.appendingPathComponent("clip-\(df.string(from: Date()))\(vertical ? "-9x16" : "").mp4")
+        let file = Recorder.folder.appendingPathComponent("clip-\(df.string(from: Date()))\(vertical ? "-9x16" : "").mp4")
+        let out = try AVAssetWriter(outputURL: file, fileType: .mp4)
+        out.shouldOptimizeForNetworkUse = true
+        let v = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: cfg.width, AVVideoHeightKey: cfg.height,
+            AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                                        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                                        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 12_000_000, AVVideoExpectedSourceFrameRateKey: 30,
+                                              AVVideoMaxKeyFrameIntervalKey: 60, AVVideoAllowFrameReorderingKey: false]])
+        let a = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 256_000])
+        for input in [v, a] {
+            input.expectsMediaDataInRealTime = true
+            guard out.canAdd(input) else { throw LWError(tr("Файл не сохранился")) }
+            out.add(input)
+        }
+        guard out.startWriting() else { throw out.error ?? LWError(tr("Файл не сохранился")) }
+        queue.sync {
+            writer = out
+            frames = v
+            audio = a
+            began = nil
+            lastFrame = .zero
+            failure = nil
+        }
 
-        let rc = SCRecordingOutputConfiguration()
-        rc.outputURL = file
-        rc.outputFileType = .mp4
-        rc.videoCodecType = .h264
-        let ro = SCRecordingOutput(configuration: rc, delegate: self)
+        let listen = SCStream(filter: SCContentFilter(display: display, excludingWindows: []), configuration: hear, delegate: self)
+        try listen.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue)
+        try await listen.startCapture()
+        sound = listen
+        let watch = SCStream(filter: SCContentFilter(display: display, including: mine), configuration: cfg, delegate: self)
+        try watch.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+        try await watch.startCapture()
+        picture = watch
+    }
 
-        resetState()
-
-        let s = SCStream(filter: filter, configuration: cfg, delegate: self)
-        try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-        try s.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue)
-        try s.addRecordingOutput(ro)
-        try await s.startCapture()
-        stream = s
-        output = ro
-        url = file
-        return file
+    private func close() async {
+        try? await picture?.stopCapture()
+        try? await sound?.stopCapture()
+        picture = nil
+        sound = nil
     }
 
     func stop() async -> (URL?, String?) {
-        guard let s = stream else { return (nil, tr("Запись не идёт")) }
-        stream = nil
-        do {
-            try await s.stopCapture()
-        } catch {
+        guard active else { return (nil, tr("Запись не идёт")) }
+        await close()
+        let (out, fail) = queue.sync { () -> (AVAssetWriter?, String?) in
+            let out = writer
+            writer = nil
+            frames?.markAsFinished()
+            audio?.markAsFinished()
+            return (began == nil ? nil : out, failure)
         }
-        for _ in 0..<40 {
-            let (done, f) = readState()
-            if done || f != nil { break }
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        }
-        let fail = readState().1
-        output = nil
-        let file = url
-        if let file, FileManager.default.fileExists(atPath: file.path) {
-            return (file, nil)
-        }
-        return (nil, fail ?? tr("Файл не сохранился"))
+        active = false
+        guard let out else { return (nil, fail ?? tr("Файл не сохранился")) }
+        await out.finishWriting()
+        return out.status == .completed ? (out.outputURL, nil) : (nil, out.error?.localizedDescription ?? tr("Файл не сохранился"))
     }
 
-    private func resetState() {
-        lock.lock()
-        finished = false
-        failure = nil
-        lock.unlock()
+    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard let writer, writer.status == .writing, sample.isValid else { return }
+        let time = sample.presentationTimeStamp
+        if type == .screen {
+            guard let info = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+                  let raw = info.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete, sample.imageBuffer != nil else { return }
+            if began == nil {
+                writer.startSession(atSourceTime: time)
+                began = time
+            }
+            if time > lastFrame, frames?.isReadyForMoreMediaData == true, frames?.append(sample) == true { lastFrame = time }
+        } else if type == .audio, let began, time >= began, audio?.isReadyForMoreMediaData == true {
+            audio?.append(sample)
+        }
     }
-
-    private func readState() -> (Bool, String?) {
-        lock.lock()
-        defer { lock.unlock() }
-        return (finished, failure)
-    }
-
-    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {}
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        lock.lock()
-        if failure == nil { failure = error.localizedDescription }
-        lock.unlock()
-    }
-
-    func recordingOutputDidStartRecording(_ recordingOutput: SCRecordingOutput) {}
-
-    func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
-        lock.lock()
-        finished = true
-        lock.unlock()
-    }
-
-    func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: Error) {
-        lock.lock()
-        failure = error.localizedDescription
-        lock.unlock()
+        queue.async { if self.failure == nil { self.failure = error.localizedDescription } }
     }
 }

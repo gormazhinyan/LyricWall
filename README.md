@@ -45,7 +45,7 @@ Lyrics on the bar with equalizers, backgrounds and gestures. It draws on its own
 <td valign="top">
 
 ### 🌙 Screen saver and clips
-Turn the lyrics or a video into a screen saver, and record 15-second clips in vertical or horizontal format.
+Turn the lyrics or a video into a screen saver, and record clips with sound, from 10 to 60 seconds, in vertical or horizontal format.
 
 </td>
 </tr>
@@ -113,7 +113,7 @@ Without a signing certificate the build is signed ad hoc, and macOS may ask for 
 |---|---|
 | macOS 15, Intel | Works, tested on a 2016 MacBook Pro. Apple does not officially support macOS 15 on that model |
 | Apple Silicon | Builds, not tested on a real Mac yet |
-| macOS 14 | Builds, not tested on a real Mac yet. Clip recording needs macOS 15 |
+| macOS 14 | Builds, not tested on a real Mac yet |
 | macOS 13 and earlier | Not supported |
 
 Touch Bar settings stay hidden on Macs without one.
@@ -138,7 +138,9 @@ For Yandex Music, open the More tab and choose Connect Yandex Music.
 <details>
 <summary><b>Network and privacy</b></summary>
 
-- Lyrics come from [LRCLIB](https://lrclib.net). The song title, artist, album and duration are sent to find them.
+- Lyrics come from [LRCLIB](https://lrclib.net). The song title, artist, album and duration are sent to find them. If it has no synced lyrics, the title and artist are sent to NetEase and then to [lyrics.ovh](https://lyrics.ovh). Found lyrics are kept on your Mac in `~/Library/Application Support/LyricWall/Lyrics`.
+- When only line timing is available, LyricWall can listen to a song once and place the words itself. Run `Aligner/build.sh` once (needs `cmake`): it builds a tool based on [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and downloads a 190 MB model. Audio stays on your Mac and is deleted right after. “React to sound” must be on.
+- To use your own lyrics, click “Use a file…” in the panel or put `Artist - Title.lrc` into the `My Lyrics` folder there.
 - Weather comes from [Open-Meteo](https://open-meteo.com), only when you turn it on. The city name is sent.
 - Covers are loaded from the player or from the service that is playing.
 

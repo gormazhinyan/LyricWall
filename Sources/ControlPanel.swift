@@ -18,6 +18,9 @@ struct PanelActions {
     var testFlash: () -> Void = {}
     var setVideoMode: (Int) -> Void = { _ in }
     var chooseVideo: () -> Void = {}
+    var chooseLyrics: () -> Void = {}
+    var removeLyrics: () -> Void = {}
+    var reloadLyrics: () -> Void = {}
     var setLockCover: (Bool) -> Void = { _ in }
     var startSaver: () -> Void = {}
     var setTouchBar: (Bool) -> Void = { _ in }
@@ -69,6 +72,7 @@ struct ControlPanel: View {
     }
 
     @ObservedObject var np: NowPlaying
+    @ObservedObject var lyrics: LyricsStore
     @ObservedObject var settings: Settings
     @ObservedObject var cover: CoverStore
     @ObservedObject var thumbs: WallThumbs
@@ -210,12 +214,41 @@ struct ControlPanel: View {
             MenuRow(tr("Анимация строк"), WordAnim.allCases.map { ($0, $0.title) }, selected: settings.lineAnim, pick: actions.setLineAnim)
             Hint(tr("Анимации работают в простых стилях: выбор переключит на подходящий."))
         }
+        if np.track != nil {
+            Heading(tr("Текст этой песни"))
+            Card {
+                Hint(lyricsNote)
+                if lyrics.listening == .hearing { Hint(tr("Слушаю песню. Доиграет до конца, и слова встанут за голосом.")) }
+                if lyrics.listening == .working { Hint(tr("Расставляю слова, это займёт около минуты.")) }
+                HStack(spacing: 16) {
+                    LinkButton(tr("Свой файл…"), actions.chooseLyrics)
+                    if lyrics.source == .mine {
+                        LinkButton(tr("Убрать свой файл"), actions.removeLyrics)
+                    } else {
+                        LinkButton(tr("Искать заново"), actions.reloadLyrics)
+                    }
+                }
+            }
+        }
+        if WordAligner.isInstalled {
+            Card {
+                SwitchRow(tr("Подгонять слова под голос"), isOn: $settings.listenWords)
+                if settings.listenWords && !settings.audioReactive { Hint(tr("Чтобы слушать музыку, включи «Реакция на звук» во вкладке «Обои».")) }
+            }
+        }
         Heading(tr("Текст спешит или отстаёт"))
         Card {
             StepRow(tr("Эта песня"), value: settings.trackOffset, enabled: np.track != nil) { settings.setTrackOffset($0) }
             StepRow(tr("Все песни"), value: settings.globalOffset, enabled: true) { settings.globalOffset = $0 }
             Hint(tr("Спешит — жми минус, отстаёт — плюс."))
         }
+    }
+
+    private var lyricsNote: String {
+        guard let source = lyrics.source else { return lyrics.status }
+        if lyrics.lines.isEmpty { return "\(lyrics.status) · \(source.title)" }
+        let kind = lyrics.approximate ? tr("Без тайминга: строки идут примерно") : (lyrics.heardWords ? tr("Слова расставлены по звуку песни") : lyrics.exactWords ? tr("Слова идут точно за голосом") : tr("Точное время только у строк, слова примерно"))
+        return "\(kind) · \(source.title)"
     }
 
     @ViewBuilder private var wallsTab: some View {
@@ -341,10 +374,11 @@ struct ControlPanel: View {
     }
 
     @ViewBuilder private var moreTab: some View {
-        Heading(tr("Записать клип, 15 секунд"))
-        if !Recorder.isSupported {
-            Hint(tr("Запись клипа работает на macOS 15 и новее."))
-        } else if recording {
+        Heading(tr("Записать клип"))
+        Card {
+            SegmentRow(tr("Длина, секунд"), Recorder.lengths.map { ($0, "\($0)") }, selected: settings.clipSeconds) { settings.clipSeconds = $0 }
+        }
+        if recording {
             BigButton(tr("Остановить и сохранить"), "stop.fill", .red) { actions.stopRecording(); recording = false }
         } else {
             HStack(spacing: 10) {

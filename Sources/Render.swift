@@ -315,6 +315,7 @@ final class AudioTap: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
     private var stream: SCStream?
     private let queue = DispatchQueue(label: "lyricwall.audio")
     private var lp: Float = 0
+    let listener = SongListener()
 
     private let fftN: Int = 1024
     private let log2n: vDSP_Length = 10
@@ -379,7 +380,9 @@ final class AudioTap: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
         var lpv: Float = lp
         let k: Float = 0.02
         let N = fftN
+        let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
         p.withMemoryRebound(to: Float.self, capacity: n) { f in
+            listener.add(UnsafeBufferPointer(start: f, count: n), time: time)
             for i in 0..<n {
                 let x: Float = f[i]
                 sum += x * x

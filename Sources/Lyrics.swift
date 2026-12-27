@@ -12,6 +12,7 @@ struct LyricLine: Identifiable, Sendable {
     var wordStarts: [Double] = []
     var end: Double = 0
     var isChorus: Bool = false
+    var approximate: Bool = false
 }
 
 struct LRCRecord: Decodable, Sendable {
@@ -19,6 +20,12 @@ struct LRCRecord: Decodable, Sendable {
     let plainLyrics: String?
     let instrumental: Bool?
     let duration: Double?
+    var hasWordSync: Bool? = nil
+    var lyricsfile: String? = nil
+
+    var wordTimed: String? {
+        hasWordSync == true ? lyricsfile.flatMap(WordSync.lrc) : nil
+    }
 }
 
 struct RawLine: Sendable {
@@ -29,10 +36,16 @@ struct RawLine: Sendable {
 }
 
 struct LyricsResult: Sendable {
-    let lines: [LyricLine]
-    let status: String
-    let wordsPerSecond: Double
+    var lines: [LyricLine] = []
+    var status = ""
+    var wordsPerSecond: Double = 0
+    var source: LyricsSource?
+    var approximate = false
+    var exactWords = false
+    var heardWords = false
 }
+
+enum Listening { case off, hearing, working }
 
 enum Syllables {
     static let vowels: Set<Character> = Set("aeiouyаеёиоуыэюяàáâãäåèéêëìíîïòóôõöùúûüýæœіїєőű")
@@ -67,9 +80,14 @@ enum Syllables {
 final class LyricsStore: ObservableObject {
     @Published private(set) var lines: [LyricLine] = []
     @Published private(set) var status = ""
+    @Published private(set) var source: LyricsSource?
+    @Published private(set) var approximate = false
+    @Published private(set) var exactWords = false
+    @Published private(set) var heardWords = false
+    @Published var listening = Listening.off
     private(set) var wordsPerSecond: Double = 0
-    private var cache: [String: LyricsResult] = [:]
     private var currentKey = ""
+    private var stored: StoredLyrics?
 
     func index(at pos: Double) -> Int? {
         var lo = 0
@@ -87,46 +105,98 @@ final class LyricsStore: ObservableObject {
         return res
     }
 
-    func load(for t: TrackInfo) async {
+    func load(for t: TrackInfo, fresh: Bool = false) async {
         let key = t.lyricsKey
         currentKey = key
-        if let c = cache[key] {
-            lines = c.lines
-            status = c.status
-            wordsPerSecond = c.wordsPerSecond
-            return
-        }
-        lines = []
-        status = tr("Ищу текст…")
-        wordsPerSecond = 0
-        let result = await Self.fetch(t)
+        stored = nil
+        show(LyricsResult(status: tr("Ищу текст…")))
+        let known = await Task.detached(priority: .userInitiated) { () -> StoredLyrics? in
+            if let mine = LyricsLibrary.mine(t) { return mine }
+            if fresh { LyricsLibrary.forget(t) }
+            return LyricsLibrary.read(t)
+        }.value
         guard currentKey == key else { return }
-        if !result.lines.isEmpty || result.status == tr("♪ Инструментал") { cache[key] = result }
-        Logger(subsystem: "local.lyricwall.preview", category: "Lyrics")
-            .notice("Lookup result: \(result.lines.count) timed lines")
-        lines = result.lines
-        status = result.status
-        wordsPerSecond = result.wordsPerSecond
+        if let known {
+            stored = known
+            show(Self.result(known, duration: t.duration))
+            if known.source == .mine || !known.isStale { return }
+        }
+        let found = await LyricsFinder.find(t)
+        let log = Logger(subsystem: "local.lyricwall.preview", category: "Lyrics")
+        log.notice("Lookup: \(found.lyrics?.kind.rawValue ?? "none", privacy: .public) from \(found.lyrics?.source.rawValue ?? "-", privacy: .public)")
+        if let lyrics = found.lyrics {
+            if known?.kind == .synced, !lyrics.hasWords { return }
+            LyricsLibrary.write(lyrics, for: t)
+            guard currentKey == key else { return }
+            stored = lyrics
+            show(Self.result(lyrics, duration: t.duration))
+        } else if known == nil, currentKey == key {
+            show(LyricsResult(status: found.offline ? tr("Нет связи с базой текстов") : tr("Текст не найден")))
+        }
     }
 
-    nonisolated static func fetch(_ t: TrackInfo) async -> LyricsResult {
-        var rec = try? await getExact(t)
-        if (rec?.syncedLyrics ?? "").isEmpty && rec?.instrumental != true {
-            if let s = try? await search(t) { rec = s }
+    func needsWords(_ t: TrackInfo) -> StoredLyrics? {
+        guard currentKey == t.lyricsKey, let stored, stored.kind == .synced, stored.source != .mine,
+              !stored.hasWords, stored.heard == nil, lines.count >= 4 else { return nil }
+        return stored
+    }
+
+    func setWords(_ text: String?, for t: TrackInfo, base: StoredLyrics) {
+        var lyrics = StoredLyrics(kind: .synced, source: base.source, text: text ?? base.text, duration: base.duration)
+        lyrics.saved = base.saved
+        lyrics.wordsChecked = base.wordsChecked
+        lyrics.heard = text != nil
+        LyricsLibrary.write(lyrics, for: t)
+        guard currentKey == t.lyricsKey else { return }
+        stored = lyrics
+        show(Self.result(lyrics, duration: t.duration))
+    }
+
+    private func show(_ r: LyricsResult) {
+        lines = r.lines
+        status = r.status
+        source = r.source
+        approximate = r.approximate
+        exactWords = r.exactWords
+        heardWords = r.heardWords
+        wordsPerSecond = r.wordsPerSecond
+    }
+
+    nonisolated static func result(_ s: StoredLyrics, duration: Double) -> LyricsResult {
+        switch s.kind {
+        case .instrumental:
+            return LyricsResult(status: tr("♪ Инструментал"), source: s.source)
+        case .synced:
+            let l = buildLines(parseLRC(s.text))
+            if l.isEmpty { return LyricsResult(status: tr("Текст не найден")) }
+            return LyricsResult(lines: l, wordsPerSecond: wordRate(l), source: s.source, exactWords: s.hasWords, heardWords: s.hasWords && s.heard == true)
+        case .plain:
+            let l = plainLines(s.text, duration: duration)
+            if l.isEmpty { return LyricsResult(status: tr("Текст не найден")) }
+            return LyricsResult(lines: l, source: s.source, approximate: true)
         }
-        guard let rec else { return LyricsResult(lines: [], status: tr("Текст не найден"), wordsPerSecond: 0) }
-        if rec.instrumental == true { return LyricsResult(lines: [], status: tr("♪ Инструментал"), wordsPerSecond: 0) }
-        if let synced = rec.syncedLyrics, !synced.isEmpty {
-            let raw = parseLRC(synced)
-            let l = buildLines(raw)
-            if !l.isEmpty {
-                return LyricsResult(lines: l, status: "", wordsPerSecond: wordRate(l))
-            }
+    }
+
+    nonisolated static func plainRows(_ text: String) -> [String] {
+        text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && $0.range(of: #"^\[[^\]]*\]$"#, options: .regularExpression) == nil }
+    }
+
+    nonisolated static func plainLines(_ text: String, duration: Double) -> [LyricLine] {
+        let rows = plainRows(text).map { $0.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init) }
+        guard !rows.isEmpty else { return [] }
+        let weights: [Double] = rows.map { r in 4 + r.reduce(0.0) { $0 + Double(Syllables.count($1)) } }
+        let total: Double = weights.reduce(0, +)
+        let start: Double = duration > 0 ? min(15, duration * 0.07) : 8
+        let finish: Double = duration > 0 ? duration - min(12, duration * 0.06) : start + Double(rows.count) * 3.2
+        var at = start
+        return rows.enumerated().map { i, words in
+            let next: Double = at + (finish - start) * weights[i] / total
+            defer { at = next }
+            return LyricLine(id: i, time: at, text: words.joined(separator: " "), words: words,
+                             wordStarts: [Double](repeating: at, count: words.count), end: next, approximate: true)
         }
-        if let plain = rec.plainLyrics, !plain.isEmpty {
-            return LyricsResult(lines: [], status: tr("Есть только текст без тайминга"), wordsPerSecond: 0)
-        }
-        return LyricsResult(lines: [], status: tr("Текст не найден"), wordsPerSecond: 0)
     }
 
     nonisolated static func wordRate(_ l: [LyricLine]) -> Double {
@@ -136,47 +206,12 @@ final class LyricsStore: ObservableObject {
         return Double(words) / (last.end - first.time)
     }
 
-    nonisolated static func request(_ path: String, _ items: [URLQueryItem]) async throws -> Data? {
-        guard var c = URLComponents(string: "https://lrclib.net" + path) else { return nil }
-        c.queryItems = items
-        guard let url = c.url else { return nil }
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 10
-        req.setValue("LyricWall/4.0 (macOS wallpaper app)", forHTTPHeaderField: "User-Agent")
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return data
-    }
-
-    nonisolated static func getExact(_ t: TrackInfo) async throws -> LRCRecord? {
-        var items = [URLQueryItem(name: "track_name", value: t.title),
-                     URLQueryItem(name: "artist_name", value: t.artist)]
-        if !t.album.isEmpty { items.append(URLQueryItem(name: "album_name", value: t.album)) }
-        if t.duration > 0 { items.append(URLQueryItem(name: "duration", value: String(Int(min(t.duration, 172_800).rounded())))) }
-        guard let d = try await request("/api/get", items) else { return nil }
-        return try JSONDecoder().decode(LRCRecord.self, from: d)
-    }
-
     nonisolated static func cleanTitle(_ s: String) -> String {
         var r = s
         if let range = r.range(of: " - ") { r = String(r[..<range.lowerBound]) }
         if let range = r.range(of: " (") { r = String(r[..<range.lowerBound]) }
         if let range = r.range(of: " [") { r = String(r[..<range.lowerBound]) }
         return r.trimmingCharacters(in: .whitespaces)
-    }
-
-    nonisolated static func search(_ t: TrackInfo) async throws -> LRCRecord? {
-        let items = [URLQueryItem(name: "track_name", value: cleanTitle(t.title)),
-                     URLQueryItem(name: "artist_name", value: t.artist)]
-        guard let d = try await request("/api/search", items) else { return nil }
-        let all = try JSONDecoder().decode([LRCRecord].self, from: d)
-        let synced = all.filter { !($0.syncedLyrics ?? "").isEmpty }
-        let best = synced.min { a, b in
-            let da: Double = abs((a.duration ?? 0) - t.duration)
-            let db: Double = abs((b.duration ?? 0) - t.duration)
-            return da < db
-        }
-        return best ?? all.first
     }
 
     nonisolated static func tagTime(_ ns: NSString, _ m: NSTextCheckingResult) -> Double {
@@ -232,6 +267,10 @@ final class LyricsStore: ObservableObject {
     nonisolated static func parseLRC(_ s: String) -> [RawLine] {
         guard let lineRe = try? NSRegularExpression(pattern: #"\[(\d+):(\d+(?:[.:]\d+)?)\]"#),
               let wordRe = try? NSRegularExpression(pattern: #"<(\d+):(\d+(?:[.:]\d+)?)>"#) else { return [] }
+        var shift: Double = 0
+        if let tag = s.range(of: #"\[offset:\s*[+-]?\d+\s*\]"#, options: [.regularExpression, .caseInsensitive]) {
+            shift = (Double(s[tag].filter { $0.isNumber || $0 == "-" }) ?? 0) / 1000
+        }
         var out: [RawLine] = []
         for raw in s.components(separatedBy: .newlines) {
             let ns = raw as NSString
@@ -240,8 +279,8 @@ final class LyricsStore: ObservableObject {
             let rest = ns.substring(from: last.range.location + last.range.length)
             let (words, times, endTag) = parseWords(rest, wordRe)
             for m in matches {
-                let t = tagTime(ns, m)
-                out.append(RawLine(time: t, words: words, tagTimes: times, endTag: endTag))
+                let t = max(0, tagTime(ns, m) - shift)
+                out.append(RawLine(time: t, words: words, tagTimes: times.map { $0.map { max(0, $0 - shift) } }, endTag: endTag.map { max(0, $0 - shift) }))
             }
         }
         return out.sorted { $0.time < $1.time }
@@ -465,6 +504,7 @@ final class LyricsClock: ObservableObject {
         let n = l.wordStarts.count
         if n == 0 { return 0 }
         if pos < l.wordStarts[0] { return 0 }
+        if l.approximate { return Double(n) }
         if pos >= l.end { return Double(n) }
         var k = 0
         for i in 0..<n where l.wordStarts[i] <= pos { k = i }
