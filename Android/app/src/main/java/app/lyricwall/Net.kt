@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyStore
@@ -54,6 +55,17 @@ object Net {
 
     fun text(address: String): String? = bytes(address)?.toString(Charsets.UTF_8)
 
+    fun read(input: InputStream): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val part = ByteArray(16_384)
+        while (true) {
+            val n = input.read(part)
+            if (n < 0) return out.toByteArray()
+            out.write(part, 0, n)
+            if (out.size() > LIMIT) return null
+        }
+    }
+
     fun bytes(address: String): ByteArray? {
         val link = URL(address).openConnection() as? HttpURLConnection ?: return null
         try {
@@ -64,17 +76,7 @@ object Net {
             val code = link.responseCode
             if (code == 429 || code >= 500) throw IOException("HTTP $code")
             if (code != 200) return null
-            val out = ByteArrayOutputStream()
-            val part = ByteArray(16_384)
-            link.inputStream.use { input ->
-                while (true) {
-                    val n = input.read(part)
-                    if (n < 0) break
-                    out.write(part, 0, n)
-                    if (out.size() > LIMIT) return null
-                }
-            }
-            return out.toByteArray()
+            return link.inputStream.use(::read)
         } catch (e: IOException) {
             throw e
         } catch (e: RuntimeException) {

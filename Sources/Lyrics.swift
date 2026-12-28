@@ -178,9 +178,10 @@ final class LyricsStore: ObservableObject {
     }
 
     nonisolated static func plainRows(_ text: String) -> [String] {
-        text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+        Array(text.prefix(500_000).components(separatedBy: .newlines)
+            .map { $0.prefix(2_000).trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && $0.range(of: #"^\[[^\]]*\]$"#, options: .regularExpression) == nil }
+            .prefix(2_000))
     }
 
     nonisolated static func plainLines(_ text: String, duration: Double) -> [LyricLine] {
@@ -273,9 +274,11 @@ final class LyricsStore: ObservableObject {
             shift = min(60, max(-60, shift))
         }
         var out: [RawLine] = []
-        for raw in s.components(separatedBy: .newlines) {
+        for full in s.prefix(500_000).components(separatedBy: .newlines) {
+            if out.count >= 2_000 { break }
+            let raw = String(full.prefix(2_000))
             let ns = raw as NSString
-            let matches = lineRe.matches(in: raw, range: NSRange(location: 0, length: ns.length))
+            let matches = lineRe.matches(in: raw, range: NSRange(location: 0, length: ns.length)).prefix(40)
             guard let last = matches.last else { continue }
             let rest = ns.substring(from: last.range.location + last.range.length)
             let (words, times, endTag) = parseWords(rest, wordRe)

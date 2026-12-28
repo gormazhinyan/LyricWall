@@ -41,6 +41,7 @@ object WordSync {
         var inside = false
         var inWords = false
         for (raw in file.lineSequence()) {
+            if (lines.size > 2_000) break
             var body = raw.trimStart(' ')
             val indent = raw.length - body.length
             if (indent == 0 && body.isNotEmpty() && !body.startsWith("-")) {
@@ -53,7 +54,7 @@ object WordSync {
                 if (indent == 0) {
                     lines.add(Line())
                     inWords = false
-                } else if (inWords) lines.lastOrNull()?.words?.add(Word())
+                } else if (inWords) lines.lastOrNull()?.words?.let { if (it.size < 200) it.add(Word()) }
             }
             val line = lines.lastOrNull() ?: continue
             val colon = body.indexOf(':')

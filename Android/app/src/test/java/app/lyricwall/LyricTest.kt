@@ -104,6 +104,30 @@ class LyricTest {
         assertEquals("[00:01.00]Слово\n[00:02.00]你好世界", LyricsFinder.withoutCredits("[00:00.00] 作词 : Someone\n[00:01.00]Слово\n[00:02.00]你好世界"))
     }
 
+    @Test(timeout = 5000) fun hostileLyricsAreBounded() {
+        val stamps = "[00:01.00]".repeat(100_000)
+        val words = "слово ".repeat(100_000)
+        assertTrue(LyricText.parse(stamps + words).size <= 40)
+        assertTrue(LyricText.parse((stamps.take(400) + words.take(1500) + "\n").repeat(3000)).size <= 2040)
+        assertTrue(LyricText.build(LyricText.parse("[00:01.00]" + words)).all { it.words.size <= 200 })
+        assertTrue(LyricText.plain("а\n".repeat(400_000), 200.0).size <= 2000)
+        assertTrue(LyricText.parse("[00:01.00]" + "<".repeat(300_000)).size == 1)
+        assertTrue(WordSync.parse("lines:\n" + "- text: a\n".repeat(300_000)).size <= 2001)
+    }
+
+    @Test(timeout = 3000) fun hostileTitlesAreFast() {
+        for (s in listOf("(".repeat(200_000), " ".repeat(200_000) + "(", "(video".repeat(50_000), "[" + "hd".repeat(100_000)))
+            Track.of(s + "x", s, s, 100.0, "com.google.android.youtube")
+        assertEquals("Осколки live", Track.of("MAYOT - Осколки (Official Video) live", "MAYOT", null, 1.0, "com.google.android.youtube")!!.title)
+        assertEquals("Песня (live)", Track.of("Певец - Песня (live)", "x", null, 1.0, "com.google.android.youtube")!!.title)
+    }
+
+    @Test fun hostListIsRead() {
+        val map = app.lyricwall.car.Caller.allowed(arrayOf("AA:bb,com.a", "cc,com.a", "мусор", "dd,com.b"))
+        assertEquals(setOf("aabb", "cc"), map["com.a"])
+        assertEquals(2, map.size)
+    }
+
     @Test fun storedRoundTrip() {
         val s = Stored(Kind.SYNCED, Source.LRCLIB, lrc, 200.0)
         val back = Stored.from(s.json())!!

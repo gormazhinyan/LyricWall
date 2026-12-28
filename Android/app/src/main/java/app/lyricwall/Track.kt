@@ -9,20 +9,23 @@ data class Track(val title: String, val artist: String, val album: String, val d
     companion object {
         private val videoApps = listOf("youtube", "chrome", "browser", "firefox", "opera", "vivaldi", "newpipe", "webview")
         private val noise = Regex(
-            """\s*[(\[][^)\]]*(official|video|audio|lyric|clip|клип|премьера|текст|visuali[sz]er|mood|hd|4k)[^)\]]*[)\]]""",
+            """[(\[][^()\[\]]{0,80}?(official|video|audio|lyric|clip|клип|премьера|текст|visuali[sz]er|mood|hd|4k)[^()\[\]]{0,80}[)\]]""",
             RegexOption.IGNORE_CASE,
         )
         private val channel = Regex("""\s*(- Topic|VEVO)$""", RegexOption.IGNORE_CASE)
+        private val gaps = Regex("""\s{2,}""")
+        private const val MAX_NAME = 300
         private val dash = Regex("""\s+[-–—]\s+""")
 
         fun of(title: String?, artist: String?, album: String?, duration: Double, app: String): Track? {
-            val name = title?.trim().orEmpty()
+            val name = title?.take(MAX_NAME)?.trim().orEmpty()
             if (name.isEmpty()) return null
-            val by = artist?.trim().orEmpty()
+            val by = artist?.take(MAX_NAME)?.trim().orEmpty()
+            val disc = album?.take(MAX_NAME)?.trim().orEmpty()
             val length = if (duration.isFinite() && duration in 1.0..86_400.0) duration else 0.0
             val music = app.contains("music")
-            if (music || videoApps.none { app.contains(it) }) return Track(name, by, album?.trim().orEmpty(), length)
-            val clean = name.replace(noise, "").trim().ifEmpty { name }
+            if (music || videoApps.none { app.contains(it) }) return Track(name, by, disc, length)
+            val clean = name.replace(noise, " ").replace(gaps, " ").trim().ifEmpty { name }
             val halves = clean.split(dash, limit = 2)
             val owner = by.replace(channel, "").trim()
             if (halves.size == 2 && !channel.containsMatchIn(by)) return Track(halves[1].trim(), halves[0].trim(), "", length)

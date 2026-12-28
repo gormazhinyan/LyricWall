@@ -11,7 +11,6 @@ import android.media.session.PlaybackState
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
 import android.os.SystemClock
 import android.service.media.MediaBrowserService
 import app.lyricwall.Engine
@@ -25,12 +24,6 @@ class LineService : MediaBrowserService(), Engine.Watcher {
     private val handler = Handler(Looper.getMainLooper())
     private val tick = Runnable { update() }
     private var shown = ""
-
-    private val hosts = setOf(
-        "com.google.android.projection.gearhead", "com.google.android.apps.automotive.templates.host",
-        "com.google.android.carassistant", "com.google.android.googlequicksearchbox", "com.android.car.media",
-        "com.google.android.autosimulator",
-    )
 
     override fun onCreate() {
         super.onCreate()
@@ -58,9 +51,7 @@ class LineService : MediaBrowserService(), Engine.Watcher {
     }
 
     override fun onGetRoot(name: String, uid: Int, hints: Bundle?): BrowserRoot? {
-        val real = packageManager.getPackagesForUid(uid)?.contains(name) == true
-        val known = uid == Process.myUid() || uid == Process.SYSTEM_UID || real && name in hosts
-        return if (known) BrowserRoot("root", null) else null
+        return if (Caller.isTrusted(this, name, uid)) BrowserRoot("root", null) else null
     }
 
     override fun onLoadChildren(parent: String, result: Result<MutableList<MediaItem>>) {

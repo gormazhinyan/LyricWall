@@ -41,6 +41,7 @@ enum WordSync {
         var inside = false
         var inWords = false
         for raw in file.components(separatedBy: "\n") {
+            if lines.count > 2_000 { break }
             let indent = raw.prefix { $0 == " " }.count
             var body = raw.dropFirst(indent)
             if indent == 0, !body.hasPrefix("-"), !body.isEmpty {
@@ -54,7 +55,7 @@ enum WordSync {
                 if indent == 0 {
                     lines.append(Line())
                     inWords = false
-                } else if inWords, !lines.isEmpty {
+                } else if inWords, !lines.isEmpty, lines[lines.count - 1].words.count < 200 {
                     lines[lines.count - 1].words.append(Word())
                 }
             }

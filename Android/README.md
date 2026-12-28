@@ -75,5 +75,6 @@ The result is `app/build/outputs/apk/phone/release/app-phone-release.apk`. The `
 | Redmi Note 10S, Android 16 | 60 fps |
 | Android Auto from that phone, 800×480 screen | 60 fps, in Google's Desktop Head Unit |
 | Android 5.1, 1024×600 | 60 fps, in the emulator |
+| Tanix TX92 TV box, Android 9, 2 GB of memory | 60 fps, with Spotify |
 | Android TV 14, 1080p | 60 fps, in the emulator |
-| A real car, head unit and TV | Not tested yet |
+| A real car and head unit | Not tested yet |

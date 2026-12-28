@@ -75,5 +75,6 @@ adb shell settings put secure enabled_notification_listeners app.lyricwall/app.l
 | Redmi Note 10S, Android 16 | 60 кадров |
 | Android Auto с этого телефона, экран 800×480 | 60 кадров, проверено в Desktop Head Unit от Google |
 | Android 5.1, 1024×600 | 60 кадров, проверено в эмуляторе |
+| ТВ-приставка Tanix TX92, Android 9, 2 ГБ памяти | 60 кадров, проверено со Spotify |
 | Android TV 14, 1080p | 60 кадров, проверено в эмуляторе |
-| Настоящая машина, магнитола и телевизор | Пока не проверено |
+| Настоящая машина и магнитола | Пока не проверено |

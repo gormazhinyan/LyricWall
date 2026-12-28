@@ -28,6 +28,12 @@ class LyricLine(
 class RawLine(val time: Double, val words: List<String>, val tags: List<Double?>, val endTag: Double?)
 
 object LyricText {
+    private const val MAX_TEXT = 500_000
+    private const val MAX_ROW = 2_000
+    private const val MAX_ROWS = 2_000
+    private const val MAX_STAMPS = 40
+    private const val MAX_WORDS = 200
+
     private val vowels = "aeiouyаеёиоуыэюяàáâãäåèéêëìíîïòóôõöùúûüýæœіїєőűաեէըիոօ".toSet()
     private val lineTag = Regex("""\[(\d+):(\d+(?:[.:]\d+)?)]""")
     private val wordTag = Regex("""<(\d+):(\d+(?:[.:]\d+)?)>""")
@@ -77,7 +83,7 @@ object LyricText {
         return r.trim()
     }
 
-    private fun split(s: String): List<String> = s.trim().split(blanks).filter { it.isNotEmpty() }
+    private fun split(s: String): List<String> = s.trim().splitToSequence(blanks).filter { it.isNotEmpty() }.take(MAX_WORDS).toList()
 
     private fun tagTime(m: MatchResult): Double {
         val minutes = m.groupValues[1].toDoubleOrNull() ?: 0.0
@@ -121,8 +127,10 @@ object LyricText {
     fun parse(lrc: String): List<RawLine> {
         val shift = (offsetTag.find(lrc)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0).div(1000).coerceIn(-60.0, 60.0)
         val out = ArrayList<RawLine>()
-        for (raw in lrc.lineSequence()) {
-            val stamps = lineTag.findAll(raw).toList()
+        for (full in lrc.take(MAX_TEXT).lineSequence()) {
+            if (out.size >= MAX_ROWS) break
+            val raw = full.take(MAX_ROW)
+            val stamps = lineTag.findAll(raw).take(MAX_STAMPS).toList()
             if (stamps.isEmpty()) continue
             val (words, times, end) = parseWords(raw.substring(stamps.last().range.last + 1))
             for (m in stamps) out.add(
@@ -202,7 +210,7 @@ object LyricText {
     }
 
     fun plainRows(text: String): List<String> =
-        text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !wholeTag.matches(it) }.toList()
+        text.take(MAX_TEXT).lineSequence().map { it.take(MAX_ROW).trim() }.filter { it.isNotEmpty() && !wholeTag.matches(it) }.take(MAX_ROWS).toList()
 
     fun plain(text: String, duration: Double): List<LyricLine> {
         val rows = plainRows(text).map(::split)

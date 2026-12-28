@@ -11,6 +11,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import java.util.concurrent.Executors
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 enum class Status { IDLE, SEARCHING, READY, MISSING, OFFLINE, INSTRUMENTAL }
 
@@ -33,6 +36,7 @@ object Engine {
     private val main = Handler(Looper.getMainLooper())
     private val seekers = Executors.newFixedThreadPool(2) { Thread(it, "lyrics").apply { priority = Thread.MIN_PRIORITY + 2 } }
     private val painter = Executors.newSingleThreadExecutor { Thread(it, "art").apply { priority = Thread.MIN_PRIORITY + 2 } }
+    private val loaders = ThreadPoolExecutor(0, 3, 10, TimeUnit.SECONDS, SynchronousQueue(), { Thread(it, "cover").apply { isDaemon = true } }, ThreadPoolExecutor.DiscardPolicy())
     val shaper = Executors.newSingleThreadExecutor { Thread(it, "layout") }
 
     private val nothing = Lyrics(emptyList(), Status.IDLE)
@@ -125,16 +129,17 @@ object Engine {
 
     fun cover(address: String) {
         val mark = artTicket
-        painter.execute {
+        loaders.execute {
             if (mark != artTicket) return@execute
             val data = runCatching {
                 if (address.startsWith("https://") || address.startsWith("http://")) Net.bytes(address)
-                else app.contentResolver.openInputStream(Uri.parse(address))?.use { it.readBytes() }
+                else app.contentResolver.openInputStream(Uri.parse(address))?.use(Net::read)
             }.getOrNull() ?: return@execute
             val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(data, 0, data.size, size)
             var step = 1
-            while (minOf(size.outWidth, size.outHeight) / (step * 2) >= 512) step *= 2
+            if (size.outWidth <= 0 || size.outHeight <= 0) return@execute
+            while (minOf(size.outWidth, size.outHeight) / (step * 2) >= 512 || size.outWidth.toLong() * size.outHeight / step / step > 4_000_000) step *= 2
             val image = runCatching { BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = step }) }.getOrNull() ?: return@execute
             main.post { if (mark == artTicket) cover(image) }
         }
@@ -152,19 +157,18 @@ object Engine {
             fun current() = mark == ticket
             if (!current()) return@execute
             library.own(t)?.let {
-                show(mark, it, t)
-                return@execute
+                if (show(mark, it, t)) return@execute
+                library.setOwn(t, null)
             }
             if (fresh) library.forget(t)
-            val known = library.read(t)
+            val known = library.read(t)?.takeIf { stored -> show(mark, stored, t).also { if (!it) library.forget(t) } }
             if (known != null) {
-                show(mark, known, t)
                 if (!known.isStale()) return@execute
             } else Thread.sleep(250)
             if (!current()) return@execute
             val found = runCatching { LyricsFinder(::current, Net::text).find(t) }.getOrElse { LyricsFinder.Found(null, false) }
             if (!current()) return@execute
-            val lyrics = found.lyrics
+            val lyrics = found.lyrics?.takeIf { lines(it, t) != null }
             if (lyrics != null) {
                 if (known?.kind == Kind.SYNCED && !lyrics.hasWords) return@execute
                 if (t.duration > 0) library.write(t, lyrics)
@@ -190,18 +194,23 @@ object Engine {
         }, RETRY, wait)
     }
 
-    private fun show(mark: Int, s: Stored, t: Track) {
-        val lines = when (s.kind) {
+    private fun lines(s: Stored, t: Track): List<LyricLine>? = runCatching {
+        when (s.kind) {
             Kind.SYNCED -> LyricText.build(LyricText.parse(s.text))
             Kind.PLAIN -> LyricText.plain(s.text, t.duration)
             Kind.INSTRUMENTAL -> emptyList()
         }
+    }.getOrNull()
+
+    private fun show(mark: Int, s: Stored, t: Track): Boolean {
+        val lines = lines(s, t) ?: return false
         val status = if (s.kind == Kind.INSTRUMENTAL) Status.INSTRUMENTAL else if (lines.isEmpty()) Status.MISSING else Status.READY
         main.post {
             if (mark != ticket) return@post
             tries = 0
             publish(Lyrics(lines, status, s.source, s.kind == Kind.PLAIN, s.hasWords))
         }
+        return true
     }
 
     private fun publish(lyrics: Lyrics) {
@@ -222,8 +231,7 @@ object Engine {
         val mark = ++ticket
         loadedKey = t.key
         seekers.execute {
-            library.setOwn(t, lyrics)
-            show(mark, lyrics, t)
+            if (show(mark, lyrics, t)) library.setOwn(t, lyrics)
         }
         return true
     }
