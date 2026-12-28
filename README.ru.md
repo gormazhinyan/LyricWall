@@ -8,9 +8,11 @@
 
 **Текст песни в такт музыке: живые обои и Touch Bar на Mac, приложение для телефона, машины и телевизора**
 
+[Скачать для Mac (.dmg)](https://github.com/gormazhinyan/LyricWall/releases/latest/download/LyricWall.dmg) · [Скачать для Android (.apk)](https://github.com/gormazhinyan/LyricWall/releases/latest/download/LyricWall.apk)
+
 [English](README.md) · Русский
 
-[Возможности](#что-умеет) · [Android, машина, ТВ](#телефон-машина-и-телевизор) · [Слова за голосом](#слова-идут-за-голосом) · [Сборка](#сборка)
+[Установка](#установка-на-mac) · [Возможности](#что-умеет) · [Android, машина, ТВ](#телефон-машина-и-телевизор) · [Слова за голосом](#слова-идут-за-голосом)
 
 </div>
 
@@ -127,7 +129,18 @@ LyricWall узнаёт текущую песню из Spotify или Apple Music
 
 <div align="center"><img src="docs/panel.png" alt="Панель управления" width="860"></div>
 
-## Сборка
+## Установка на Mac
+
+Нужна macOS 14 или новее (один универсальный файл для Apple Silicon и Intel).
+
+1. Скачай [`LyricWall.dmg`](https://github.com/gormazhinyan/LyricWall/releases/latest/download/LyricWall.dmg) со страницы [Releases](https://github.com/gormazhinyan/LyricWall/releases/latest).
+2. Открой образ и перетащи **LyricWall** в папку **Программы**.
+3. Запусти **LyricWall** из «Программ» — в строке меню появится значок ноты.
+
+Приложение без платной подписи Apple, поэтому при первом запуске macOS предупредит о неизвестном разработчике: открой **Системные настройки → Конфиденциальность и безопасность** и нажми **Всё равно открыть** (или выполни в Терминале `xattr -cr /Applications/LyricWall.app`).
+
+<details>
+<summary><b>Сборка из исходников</b></summary>
 
 Нужны macOS 14 или новее и Xcode Command Line Tools (`xcode-select --install`).
 
@@ -138,7 +151,9 @@ cd LyricWall
 open LyricWall.app
 ```
 
-Чтобы одно приложение работало и на Apple Silicon, и на Intel, собери его командой `./build.sh universal`.
+Для универсальной сборки (Apple Silicon и Intel) запусти `./build.sh universal`. Чтобы собрать установщик `LyricWall.dmg`, запусти `./dmg.sh`.
+
+</details>
 
 ### Слова по звуку песни
 

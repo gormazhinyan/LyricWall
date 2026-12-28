@@ -1,7 +1,8 @@
 #!/bin/bash
 set -e
 cd "$(dirname "$0")"
-APP="LyricWall.app"
+unset LIBRARY_PATH CPATH LDFLAGS CFLAGS CXXFLAGS
+APP="${OUT:-LyricWall.app}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK:?}"' EXIT
 if [ "$1" = "universal" ]; then ARCHS="arm64 x86_64"; else ARCHS="$(uname -m)"; fi
@@ -19,7 +20,14 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create "$WORK"/LyricWall-* -output "$APP/Contents/MacOS/LyricWall"
 cp Info.plist "$APP/Contents/Info.plist"
-[ ! -x Aligner/lyric-align ] || cp Aligner/lyric-align "$APP/Contents/MacOS/lyric-align"
+if [ -x Aligner/lyric-align ]; then
+  HAVE="$(lipo -archs Aligner/lyric-align 2>/dev/null || true)"
+  OK=1
+  for arch in $ARCHS; do
+    case " $HAVE " in *" $arch "*) ;; *) OK=0 ;; esac
+  done
+  [ "$OK" -eq 0 ] || cp Aligner/lyric-align "$APP/Contents/MacOS/lyric-align"
+fi
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
 cp -R Extension "$APP/Contents/Resources/Extension"
 if [ -f AppIcon.png ]; then
@@ -32,6 +40,10 @@ if [ -f AppIcon.png ]; then
   done
   iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 fi
-./sign.sh "$APP"
+if [ "${ADHOC:-0}" = "1" ]; then
+  codesign --force --deep --sign - "$APP"
+else
+  ./sign.sh "$APP"
+fi
 touch "$APP"
-echo "Done: $(pwd)/$APP"
+echo "Done: $APP"

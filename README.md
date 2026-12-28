@@ -8,9 +8,11 @@
 
 **Lyrics that move with the music: live wallpaper and Touch Bar on the Mac, an app for your phone, car and TV**
 
+[Download for Mac (.dmg)](https://github.com/gormazhinyan/LyricWall/releases/latest/download/LyricWall.dmg) · [Download for Android (.apk)](https://github.com/gormazhinyan/LyricWall/releases/latest/download/LyricWall.apk)
+
 English · [Русский](README.ru.md)
 
-[What it does](#what-it-does) · [Android, car, TV](#phone-car-and-tv) · [Words follow the voice](#words-follow-the-voice) · [Build](#build)
+[Install](#install-on-mac) · [What it does](#what-it-does) · [Android, car, TV](#phone-car-and-tv) · [Words follow the voice](#words-follow-the-voice)
 
 </div>
 
@@ -127,7 +129,18 @@ Click the note icon in the menu bar. Wallpaper previews are rendered live from t
 
 <div align="center"><img src="docs/panel.png" alt="Control panel" width="860"></div>
 
-## Build
+## Install on Mac
+
+Requires macOS 14 or later (one universal file for both Apple Silicon and Intel).
+
+1. Download [`LyricWall.dmg`](https://github.com/gormazhinyan/LyricWall/releases/latest/download/LyricWall.dmg) from [Releases](https://github.com/gormazhinyan/LyricWall/releases/latest).
+2. Open it and drag **LyricWall** into **Applications**.
+3. Open **LyricWall** from Applications — a note icon appears in the menu bar.
+
+The app is not notarized with a paid Apple Developer account, so macOS will warn about an unknown developer on the first launch: open **System Settings → Privacy & Security** and click **Open Anyway** (or run `xattr -cr /Applications/LyricWall.app` in Terminal).
+
+<details>
+<summary><b>Build from source</b></summary>
 
 You need macOS 14 or later and the Xcode Command Line Tools (`xcode-select --install`).
 
@@ -138,7 +151,9 @@ cd LyricWall
 open LyricWall.app
 ```
 
-For one app that runs on both Apple Silicon and Intel, use `./build.sh universal`.
+For a universal app (Apple Silicon and Intel), run `./build.sh universal`. To build the drag-to-Applications installer image (`LyricWall.dmg`), run `./dmg.sh`.
+
+</details>
 
 ### Word timing from the song
 
