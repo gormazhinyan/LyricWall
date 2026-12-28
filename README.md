@@ -133,11 +133,18 @@ Click the note icon in the menu bar. Wallpaper previews are rendered live from t
 
 Requires macOS 14 or later (one universal file for both Apple Silicon and Intel).
 
+**One command (no Gatekeeper warning):** open Terminal and run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/gormazhinyan/LyricWall/main/install.sh | bash
+```
+
+It downloads `LyricWall.dmg` from the latest release, installs **LyricWall** into **Applications**, and opens it. Run the same command again to update.
+
+**Or install manually from `.dmg`:**
 1. Download [`LyricWall.dmg`](https://github.com/gormazhinyan/LyricWall/releases/latest/download/LyricWall.dmg) from [Releases](https://github.com/gormazhinyan/LyricWall/releases/latest).
 2. Open it and drag **LyricWall** into **Applications**.
-3. Open **LyricWall** from Applications — a note icon appears in the menu bar.
-
-The app is not notarized with a paid Apple Developer account, so macOS will warn about an unknown developer on the first launch: open **System Settings → Privacy & Security** and click **Open Anyway** (or run `xattr -cr /Applications/LyricWall.app` in Terminal).
+3. The app is not notarized with a paid Apple Developer account, so after a browser download run `xattr -dr com.apple.quarantine /Applications/LyricWall.app` in Terminal, then open **LyricWall** from Applications.
 
 <details>
 <summary><b>Build from source</b></summary>

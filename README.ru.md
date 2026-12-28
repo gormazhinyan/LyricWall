@@ -133,11 +133,18 @@ LyricWall узнаёт текущую песню из Spotify или Apple Music
 
 Нужна macOS 14 или новее (один универсальный файл для Apple Silicon и Intel).
 
+**В одну команду (без предупреждений macOS):** открой Терминал и выполни:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/gormazhinyan/LyricWall/main/install.sh | bash
+```
+
+Скрипт скачает `LyricWall.dmg` из последнего релиза, установит **LyricWall** в папку **Программы** и запустит его. Повторный запуск этой же команды обновляет приложение.
+
+**Или вручную через `.dmg`:**
 1. Скачай [`LyricWall.dmg`](https://github.com/gormazhinyan/LyricWall/releases/latest/download/LyricWall.dmg) со страницы [Releases](https://github.com/gormazhinyan/LyricWall/releases/latest).
 2. Открой образ и перетащи **LyricWall** в папку **Программы**.
-3. Запусти **LyricWall** из «Программ» — в строке меню появится значок ноты.
-
-Приложение без платной подписи Apple, поэтому при первом запуске macOS предупредит о неизвестном разработчике: открой **Системные настройки → Конфиденциальность и безопасность** и нажми **Всё равно открыть** (или выполни в Терминале `xattr -cr /Applications/LyricWall.app`).
+3. Приложение без платной подписи Apple, поэтому после загрузки через браузер выполни в Терминале `xattr -dr com.apple.quarantine /Applications/LyricWall.app`, затем открой **LyricWall** из «Программ».
 
 <details>
 <summary><b>Сборка из исходников</b></summary>
