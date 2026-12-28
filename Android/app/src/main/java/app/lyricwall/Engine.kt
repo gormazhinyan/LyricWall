@@ -53,6 +53,7 @@ object Engine {
 
     var modest = false
         private set
+    private var largest = 640
 
     val now: Double get() = SystemClock.uptimeMillis() / 1000.0
 
@@ -62,6 +63,8 @@ object Engine {
         scene = Scene(null, nothing, ArtMaker.without(null))
         val memory = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         modest = memory.isLowRamDevice || memory.memoryClass <= 128 || Runtime.getRuntime().availableProcessors() <= 4 || Build.VERSION.SDK_INT < 24
+        val screen = app.resources.displayMetrics
+        largest = (minOf(screen.widthPixels, screen.heightPixels) * 0.7f).toInt().coerceIn(360, 900)
         NowPlaying.init(app)
     }
 
@@ -117,7 +120,7 @@ object Engine {
         painter.execute {
             val signature = ArtMaker.signature(bitmap)
             if (mark != artTicket || signature == scene.art.signature) return@execute
-            val art = runCatching { ArtMaker.from(bitmap, signature, if (modest) 360 else 640) }.getOrNull() ?: return@execute
+            val art = runCatching { ArtMaker.from(bitmap, signature, largest) }.getOrNull() ?: return@execute
             main.post {
                 if (mark == artTicket && scene.track?.key == t.key) {
                     scene = Scene(scene.track, scene.lyrics, art)
@@ -127,22 +130,46 @@ object Engine {
         }
     }
 
-    fun cover(address: String) {
-        val mark = artTicket
-        loaders.execute {
-            if (mark != artTicket) return@execute
-            val data = runCatching {
-                if (address.startsWith("https://") || address.startsWith("http://")) Net.bytes(address)
-                else app.contentResolver.openInputStream(Uri.parse(address))?.use(Net::read)
-            }.getOrNull() ?: return@execute
-            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(data, 0, data.size, size)
-            var step = 1
-            if (size.outWidth <= 0 || size.outHeight <= 0) return@execute
-            while (minOf(size.outWidth, size.outHeight) / (step * 2) >= 512 || size.outWidth.toLong() * size.outHeight / step / step > 4_000_000) step *= 2
-            val image = runCatching { BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = step }) }.getOrNull() ?: return@execute
-            main.post { if (mark == artTicket) cover(image) }
+    private var askedLink: String? = null
+    private var linkArt: Pair<String, Art>? = null
+
+    fun hasCover(link: String) = linkArt?.let { it.first == link && scene.art === it.second } == true
+
+    fun cover(link: String) {
+        linkArt?.let {
+            if (it.first == link) {
+                artTicket++
+                scene = Scene(scene.track, scene.lyrics, it.second)
+                poke()
+                return
+            }
         }
+        if (askedLink == link) return
+        askedLink = link
+        val key = scene.track?.key
+        loaders.execute {
+            val image = listOf(CoverLink.larger(link), link).distinct().firstNotNullOfOrNull { runCatching { load(it) }.getOrNull() }
+            val art = image?.let { runCatching { ArtMaker.from(it, ArtMaker.signature(it), largest) }.getOrNull() }
+            main.post {
+                if (askedLink == link) askedLink = null
+                if (art == null || scene.track?.key != key) return@post
+                linkArt = link to art
+                artTicket++
+                scene = Scene(scene.track, scene.lyrics, art)
+                poke()
+            }
+        }
+    }
+
+    private fun load(address: String): Bitmap? {
+        val data = (if (address.startsWith("https://") || address.startsWith("http://")) Net.bytes(address)
+        else app.contentResolver.openInputStream(Uri.parse(address))?.use(Net::read)) ?: return null
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(data, 0, data.size, size)
+        if (size.outWidth <= 0 || size.outHeight <= 0) return null
+        var step = 1
+        while (minOf(size.outWidth, size.outHeight) / (step * 2) >= largest || size.outWidth.toLong() * size.outHeight / step / step > 4_000_000) step *= 2
+        return BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = step })
     }
 
     private val RETRY = Any()

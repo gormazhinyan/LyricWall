@@ -128,6 +128,14 @@ class LyricTest {
         assertEquals(2, map.size)
     }
 
+    @Test fun coverLinksGrow() {
+        assertEquals("https://image-cdn.spotifycdn.com/image/ab67616d0000b273c8b444df", CoverLink.larger("https://image-cdn.spotifycdn.com/image/ab67616d00001e02c8b444df"))
+        assertEquals("https://i.scdn.co/image/ab67616d0000b273aa", CoverLink.larger("https://i.scdn.co/image/ab67616d00004851aa"))
+        assertEquals("https://lh3.googleusercontent.com/abc=w720-h720-l90-rj", CoverLink.larger("https://lh3.googleusercontent.com/abc=w60-h60-l90-rj"))
+        assertEquals("https://avatars.yandex.net/get-music-content/1/2.a/600x600", CoverLink.larger("https://avatars.yandex.net/get-music-content/1/2.a/200x200"))
+        for (s in listOf("content://media/1", "https://example.com/a.jpg", "https://evil.com/i.scdn.co/image/ab67616d00001e02aa")) assertEquals(s, CoverLink.larger(s))
+    }
+
     @Test fun storedRoundTrip() {
         val s = Stored(Kind.SYNCED, Source.LRCLIB, lrc, 200.0)
         val back = Stored.from(s.json())!!

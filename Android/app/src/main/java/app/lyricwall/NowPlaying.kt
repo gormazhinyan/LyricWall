@@ -161,7 +161,12 @@ object NowPlaying {
         val same = songKey == t.key
         songKey = t.key
         Engine.song(t)
-        picture(m)?.let { Engine.cover(it) } ?: address(m)?.let { if (!same || Engine.scene.art.cover == null) Engine.cover(it) }
+        val link = address(m)
+        if (link == null || !Engine.hasCover(link)) {
+            val given = picture(m)
+            given?.let { Engine.cover(it) }
+            if (link != null && (given == null || minOf(given.width, given.height) < 600)) Engine.cover(link)
+        }
         val s = h.control.playbackState ?: return
         val shift = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis()
         val at = if (s.lastPositionUpdateTime > 0) (s.lastPositionUpdateTime - shift) / 1000.0 else Engine.now
