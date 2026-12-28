@@ -24,6 +24,14 @@ This command replaces the whole list, so other apps will need their notification
 
 If the phone says “App not installed”, Play Protect stopped it. Open Google Play → your profile icon → Play Protect → the gear, turn scanning off while you install, then turn it back on. Over a cable, `adb install LyricWall.apk` works without this.
 
+## Styles
+
+<img src="../docs/android-styles.png" alt="Three lyrics styles: Cover, Lines and Big" width="100%">
+
+Choose the style, text size and background in the settings. The car screen has its own style and a button to switch it. The colors come from the cover of the song.
+
+Players often give the system a small cover that looks blurry on a TV. With Spotify, the app loads the 640×640 version instead. For YouTube Music and Yandex Music it tries the same, but this has not been tested yet.
+
 ## Android Auto
 
 The app does not come from Google Play, so allow it once:

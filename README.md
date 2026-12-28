@@ -61,7 +61,11 @@ One 0.6 MB file installs on a phone, an Android head unit or Android TV, startin
 
 - **Android Auto:** large lyrics across the car screen, or a line in the player next to the map.
 - **Android TV:** works entirely from the remote.
+- **Three styles:** the cover with lyrics, lines only, or big text. The colors come from the cover.
+- **Sharp covers:** with Spotify the app loads the large version of the cover, so it stays clear on a TV.
 - **Smoothness:** 60 fps on a Redmi Note 10S, including in Android Auto. If a device cannot keep up, the app simplifies the picture by itself.
+
+<div align="center"><img src="docs/android-styles.png" alt="Three lyrics styles on Android: Cover, Lines and Big" width="100%"></div>
 
 [Download the APK](https://github.com/gormazhinyan/LyricWall/releases/latest) · [Setup and Android Auto](Android/README.md)
 
