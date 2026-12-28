@@ -1,4 +1,5 @@
 import AppKit
+import IOSurface
 import CoreAudio
 import AudioToolbox
 import QuartzCore
@@ -52,13 +53,20 @@ final class TBPainter: @unchecked Sendable {
 
     private var feed = TBFeed()
     private var timer: DispatchSourceTimer?
-    private var canvas: CGContext?
+    private var pages: [Page] = []
+    private var turn = 0
+    private var fonts: [CGFloat: NSFont] = [:]
     private var dirty = true
     private var shownTrack = ""
     private var titleUntil = 0.0
     private(set) var f = TBFrame()
     private var config = TBConfig()
     private var image: NSImage?
+    private var arts: [ArtKey: Art] = [:]
+    private var artAlpha: CGFloat = 1
+    private var fade: (left: CGFloat, avail: CGFloat, image: CGImage)?
+    private var tileSource: NSImage?
+    private var coverTile: CGImage?
     private var old: TBFrame?
     private var lineChangedAt: CFTimeInterval = -10
     private var bands = [Double](repeating: 0, count: 8)
@@ -79,9 +87,7 @@ final class TBPainter: @unchecked Sendable {
         layer.frame = bounds
         layer.contentsScale = 2
         layer.isOpaque = true
-        canvas = CGContext(data: nil, width: Int(width * 2), height: 60, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                           bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        canvas?.scaleBy(x: 2, y: 2)
+        pages = (0..<4).compactMap { _ in Self.page(width: Int(width * 2), height: 60) }
     }
 
     private func now() -> CFTimeInterval { clockOverride ?? CACurrentMediaTime() }
@@ -111,21 +117,42 @@ final class TBPainter: @unchecked Sendable {
 
     private func tick() {
         update(frame: makeFrame(), config: feed.config, image: feed.config.cover ? feed.image : nil)
-        guard dirty, let canvas else { return }
+        guard dirty, let free = (1...max(1, pages.count)).lazy.map({ (self.turn + $0) % max(1, self.pages.count) }).first(where: { $0 < self.pages.count && !self.pages[$0].surface.isInUse })
+        else { return }
         dirty = false
+        turn = free
+        let surface = pages[turn].surface, canvas = pages[turn].canvas
+        surface.lock(options: [], seed: nil)
         canvas.saveGState()
-        canvas.setFillColor(.black)
-        canvas.fill(bounds)
+        if let data = canvas.data {
+            var black: UInt32 = 0xFF00_0000
+            memset_pattern4(data, &black, canvas.bytesPerRow * canvas.height)
+        }
         NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
         draw()
         NSGraphicsContext.current = nil
         canvas.restoreGState()
-        guard let image = canvas.makeImage() else { return }
+        surface.unlock(options: [], seed: nil)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer.contents = image
+        layer.contents = surface
         CATransaction.commit()
         CATransaction.flush()
+    }
+
+    private static let format = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+
+    private struct Page { let surface: IOSurface; let canvas: CGContext }
+
+    private static func page(width: Int, height: Int) -> Page? {
+        guard let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .pixelFormat: 0x42475241]),
+              let canvas = CGContext(data: surface.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: surface.bytesPerRow,
+                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: format) else { return nil }
+        if let space = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList() {
+            IOSurfaceSetValue(surface, "IOSurfaceColorSpace" as CFString, space)
+        }
+        canvas.scaleBy(x: 2, y: 2)
+        return Page(surface: surface, canvas: canvas)
     }
 
     private func makeFrame() -> TBFrame {
@@ -188,6 +215,10 @@ final class TBPainter: @unchecked Sendable {
         }
         follow(nf, t)
         let changed = nf != f || nc != config || ni !== image
+        if nc != config {
+            arts.removeAll()
+            fonts.removeAll()
+        }
         f = nf; config = nc; image = ni
         dirty = dirty || changed || isAnimating
     }
@@ -235,6 +266,13 @@ final class TBPainter: @unchecked Sendable {
     private var cache: [String: Line] = [:]
 
     private func makeFont(size: CGFloat) -> NSFont {
+        if let known = fonts[size] { return known }
+        let font = newFont(size: size)
+        fonts[size] = font
+        return font
+    }
+
+    private func newFont(size: CGFloat) -> NSFont {
         let base = NSFont.systemFont(ofSize: size, weight: .semibold)
         let designs: [NSFontDescriptor.SystemDesign?] = [nil, .rounded, .monospaced, .serif]
         if let design = designs[max(0, min(3, config.font))], let desc = base.fontDescriptor.withDesign(design) {
@@ -273,6 +311,23 @@ final class TBPainter: @unchecked Sendable {
         return out
     }
 
+    private func tile(for image: NSImage) -> CGImage? {
+        if tileSource === image { return coverTile }
+        tileSource = image
+        coverTile = nil
+        guard let ctx = CGContext(data: nil, width: 52, height: 52, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        ctx.scaleBy(x: 2, y: 2)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        let r = NSRect(x: 0, y: 0, width: 26, height: 26)
+        NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5).addClip()
+        image.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+        coverTile = ctx.makeImage()
+        return coverTile
+    }
+
     private func color(_ i: Int, _ t: CFTimeInterval) -> NSColor {
         guard config.rainbow else { return config.accent }
         let h = (t * 0.15 + Double(i) * 0.08).truncatingRemainder(dividingBy: 1)
@@ -292,11 +347,12 @@ final class TBPainter: @unchecked Sendable {
 
         var left: CGFloat = 8
         if let image {
-            NSGraphicsContext.saveGraphicsState()
-            let r = NSRect(x: 4, y: (bounds.height - 26) / 2, width: 26, height: 26)
-            NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5).addClip()
-            image.draw(in: r, from: .zero, operation: .sourceOver, fraction: f.playing ? 1 : 0.55)
-            NSGraphicsContext.restoreGraphicsState()
+            if let tile = tile(for: image) {
+                ctx.saveGState()
+                ctx.setAlpha(f.playing ? 1 : 0.55)
+                ctx.draw(tile, in: CGRect(x: 4, y: (bounds.height - 26) / 2, width: 26, height: 26))
+                ctx.restoreGState()
+            }
             left = 38
         }
         let sync = syncVisible
@@ -314,11 +370,17 @@ final class TBPainter: @unchecked Sendable {
         if ov < 1 {
             ctx.saveGState()
             ctx.clip(to: NSRect(x: left - 2, y: 0, width: avail + 4, height: bounds.height))
-            ctx.setAlpha(1 - ov)
-            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-            drawText(ctx, t, left: left, avail: avail)
-            fadeEdges(ctx, left: left, avail: avail)
-            ctx.endTransparencyLayer()
+            if ov == 0, let area = steadyArea(t, left: left, avail: avail), area.minX > left + 12, area.maxX < left + avail - 18 {
+                drawText(ctx, t, left: left, avail: avail)
+            } else {
+                if let fade = fadeMask(left: left, avail: avail) { ctx.clip(to: bounds, mask: fade) }
+                if ov > 0 {
+                    ctx.setAlpha(1 - ov)
+                    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+                }
+                drawText(ctx, t, left: left, avail: avail)
+                if ov > 0 { ctx.endTransparencyLayer() }
+            }
             ctx.restoreGState()
         }
         if sync { drawSync(t) }
@@ -354,6 +416,13 @@ final class TBPainter: @unchecked Sendable {
         }
         if f.instrumental { drawNotes(ctx, t, left: left, avail: avail, alpha: pose.alpha) }
         else { drawLine(ctx, f, t, left: left, avail: avail, whole: pose, entering: a) }
+    }
+
+    private func steadyArea(_ t: CFTimeInterval, left: CGFloat, avail: CGFloat) -> CGRect? {
+        guard t - lineChangedAt > 1.1, !f.instrumental, !f.words.isEmpty, config.style != 2, config.style != 3 else { return nil }
+        let total = layout(f.words, size: config.size).total
+        guard total < avail else { return nil }
+        return CGRect(x: config.alignLeft ? left : left + (avail - total) / 2, y: 0, width: total, height: bounds.height).insetBy(dx: config.wordFX == 4 ? -36 : -10, dy: 0)
     }
 
     private func letterPose(_ n: Int, _ a: Double) -> Pose {
@@ -399,14 +468,29 @@ final class TBPainter: @unchecked Sendable {
         let lettered = entering.map { $0 < 1.1 && [4, 7, 8, 9].contains(config.lineAnim) } ?? false
 
         ctx.saveGState()
-        ctx.translateBy(x: left + avail / 2 + whole.dx, y: bounds.midY + whole.dy)
-        ctx.scaleBy(x: whole.scale, y: whole.scale)
-        ctx.translateBy(x: -(left + avail / 2), y: -bounds.midY)
+        if whole.dx != 0 || whole.dy != 0 || whole.scale != 1 {
+            ctx.translateBy(x: left + avail / 2 + whole.dx, y: bounds.midY + whole.dy)
+            ctx.scaleBy(x: whole.scale, y: whole.scale)
+            ctx.translateBy(x: -(left + avail / 2), y: -bounds.midY)
+        }
         ctx.setAlpha(whole.alpha)
+        let edge: CGFloat = 9
+        let at = x + head - edge + 2 * edge * CGFloat(min(1, max(0, sung / Double(words.count))))
+        let still = !config.rainbow && config.style != 2 && !lettered && (config.wordFX == 0 || plain || entering == nil)
+        if still {
+            let origin = ((x - Self.margin) * 2).rounded(.down) / 2
+            let key = ArtKey(words: words, shift: line.total > avail ? 0 : x - Self.margin - origin, base: base, dim: fr.dim, title: fr.title, plain: plain, pulse: config.chorus && fr.isChorus && !fr.dim)
+            artAlpha = whole.alpha
+            drawArt(ctx, art(key, line), t, x: origin, at: plain ? nil : at)
+            drawNext(fr, plain, line, x, base, size)
+            ctx.restoreGState()
+            return
+        }
 
-        func paint(_ tone: (Int) -> NSColor) {
+        func paint(before limit: CGFloat = .infinity, _ tone: (Int) -> NSColor) {
             var n = 0
             for i in words.indices {
+                if x + line.xs[i] - 40 > limit { break }
                 let c = tone(i)
                 let attrs: [NSAttributedString.Key: Any] = [.font: line.font, .foregroundColor: c]
                 let live = !plain && i == k && entering != nil
@@ -451,35 +535,148 @@ final class TBPainter: @unchecked Sendable {
             paint { _ in NSColor.white.withAlphaComponent(0.36) }
             ctx.saveGState()
             if let shine { ctx.setShadow(offset: .zero, blur: shine, color: color(k, t).withAlphaComponent(0.9).cgColor) }
-            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+            let limit = lettered ? CGFloat.infinity : at + edge
+            let start = lettered ? -20 : max(x, left) - 40
+            ctx.beginTransparencyLayer(in: CGRect(x: start, y: -30, width: max(1, at + edge + 2 - start), height: 90), auxiliaryInfo: nil)
             ctx.setShadow(offset: .zero, blur: 0, color: nil)
-            paint { color($0, t) }
-            ctx.setBlendMode(.destinationIn)
-            let edge: CGFloat = 9
-            let at = x + head - edge + 2 * edge * CGFloat(min(1, max(0, sung / Double(words.count))))
-            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                  colors: [CGColor(gray: 1, alpha: 1), CGColor(gray: 1, alpha: 0)] as CFArray, locations: [0, 1]) {
-                ctx.drawLinearGradient(g, start: CGPoint(x: at - edge, y: 0), end: CGPoint(x: at + edge, y: 0),
-                                       options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            paint(before: limit) { color($0, t) }
+            if at - edge < x + line.total + 40 {
+                ctx.clip(to: CGRect(x: at - edge - 1, y: -30, width: 2 * edge + 400, height: 90))
+                ctx.setBlendMode(.destinationIn)
+                if let sweep {
+                    ctx.drawLinearGradient(sweep, start: CGPoint(x: at - edge, y: 0), end: CGPoint(x: at + edge, y: 0),
+                                           options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                }
             }
             ctx.endTransparencyLayer()
             ctx.restoreGState()
             if config.wordFX == 4 && entering != nil && fr.playing && sung < Double(words.count) { drawSparks(ctx, t, x: x + head) }
         }
-        if config.style == 3, !plain, let next = fr.next, !next.isEmpty {
-            let tail = layout(["›  " + next], size: size)
-            (tail.words[0] as NSString).draw(at: NSPoint(x: x + line.total + 14, y: base), withAttributes:
-                [.font: tail.font, .foregroundColor: NSColor.white.withAlphaComponent(0.26)])
-        }
+        drawNext(fr, plain, line, x, base, size)
         ctx.restoreGState()
     }
 
-    private func fadeEdges(_ ctx: CGContext, left: CGFloat, avail: CGFloat) {
-        guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [0, 1, 1, 0].map { CGColor(gray: 1, alpha: $0) } as CFArray,
-                                 locations: [0, 10 / avail, 1 - 14 / avail, 1]) else { return }
+    private func drawNext(_ fr: TBFrame, _ plain: Bool, _ line: Line, _ x: CGFloat, _ base: CGFloat, _ size: CGFloat) {
+        guard config.style == 3, !plain, let next = fr.next, !next.isEmpty else { return }
+        let tail = layout(["›  " + next], size: size)
+        (tail.words[0] as NSString).draw(at: NSPoint(x: x + line.total + 14, y: base), withAttributes:
+            [.font: tail.font, .foregroundColor: NSColor.white.withAlphaComponent(0.26)])
+    }
+
+    private let sweep = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                   colors: [CGColor(gray: 1, alpha: 1), CGColor(gray: 1, alpha: 0)] as CFArray, locations: [0, 1])
+
+    private static func mask(width: Int, _ level: (CGFloat) -> CGFloat) -> CGImage? {
+        guard let ctx = CGContext(data: nil, width: width, height: 60, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue), let data = ctx.data else { return nil }
+        let px = data.bindMemory(to: UInt8.self, capacity: width * 60)
+        for x in 0..<width {
+            let v = UInt8(max(0, min(255, level((CGFloat(x) + 0.5) / 2) * 255)).rounded())
+            for y in 0..<60 { px[y * width + x] = v }
+        }
+        return ctx.makeImage()
+    }
+
+    private static let sweepMask = mask(width: 36) { 1 - $0 / 18 }
+
+    private func fadeMask(left: CGFloat, avail: CGFloat) -> CGImage? {
+        if let fade, fade.left == left, fade.avail == avail { return fade.image }
+        let from = left - 6, length = avail + 10
+        let image = Self.mask(width: Int(bounds.width * 2)) { x in
+            let u = (x - from) / length
+            return min(1, max(0, min(u * avail / 10, (1 - u) * avail / 14)))
+        }
+        guard let image else { return nil }
+        fade = (left, avail, image)
+        return image
+    }
+
+    private func picture(width: CGFloat, _ body: (CGContext) -> Void) -> CGImage? {
+        guard let ctx = CGContext(data: nil, width: Int(width * 2), height: 60, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        ctx.scaleBy(x: 2, y: 2)
+        let before = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        body(ctx)
+        NSGraphicsContext.current = before
+        return ctx.makeImage()
+    }
+
+    private struct ArtKey: Hashable {
+        let words: [String]
+        let shift: CGFloat
+        let base: CGFloat
+        let dim: Bool
+        let title: Bool
+        let plain: Bool
+        let pulse: Bool
+    }
+
+    private struct Art {
+        var dim: CGImage?
+        var lit: CGImage?
+        var bright: CGImage?
+        var width: CGFloat = 0
+    }
+
+    private func art(_ key: ArtKey, _ line: Line) -> Art {
+        if let found = arts[key] { return found }
+        if arts.count >= 6 { arts.removeAll() }
+        let width = ceil(line.total + 1 + Self.margin * 2)
+        func words(_ tone: (Int) -> NSColor) {
+            for i in key.words.indices {
+                (key.words[i] as NSString).draw(at: NSPoint(x: Self.margin + key.shift + line.xs[i], y: key.base), withAttributes: [.font: line.font, .foregroundColor: tone(i)])
+            }
+        }
+        func lit(_ blur: CGFloat?) -> CGImage? {
+            picture(width: width) { ctx in
+                if let blur { ctx.setShadow(offset: .zero, blur: blur, color: config.accent.withAlphaComponent(0.9).cgColor) }
+                if !key.plain {
+                    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+                    ctx.setShadow(offset: .zero, blur: 0, color: nil)
+                }
+                words { key.title && $0 == 0 ? config.palette[1] : config.accent }
+                if !key.plain { ctx.endTransparencyLayer() }
+            }
+        }
+        var out = Art(width: width)
+        if key.dim {
+            out.lit = picture(width: width) { _ in words { _ in NSColor.white.withAlphaComponent(0.6) } }
+        } else {
+            if !key.plain { out.dim = picture(width: width) { _ in words { _ in NSColor.white.withAlphaComponent(0.36) } } }
+            out.lit = lit(key.pulse ? 2 : (config.glow ? 6 : nil))
+            if key.pulse { out.bright = lit(8) }
+        }
+        arts[key] = out
+        return out
+    }
+
+    private static let margin: CGFloat = 16
+
+    private func drawArt(_ ctx: CGContext, _ art: Art, _ t: CFTimeInterval, x: CGFloat, at: CGFloat?) {
+        let place = CGRect(x: x, y: 0, width: art.width, height: bounds.height)
+        func lit() {
+            guard let image = art.lit else { return }
+            ctx.draw(image, in: place)
+            guard let bright = art.bright else { return }
+            ctx.saveGState()
+            ctx.setAlpha(artAlpha * CGFloat(0.5 + 0.5 * sin(t * 7)))
+            ctx.draw(bright, in: place)
+            ctx.restoreGState()
+        }
+        if let dim = art.dim { ctx.draw(dim, in: place) }
+        guard let at else { return lit() }
+        let start = ((at - 9) * 2).rounded() / 2
+        if start > place.minX {
+            ctx.saveGState()
+            ctx.clip(to: CGRect(x: place.minX, y: 0, width: start - place.minX, height: bounds.height))
+            lit()
+            ctx.restoreGState()
+        }
+        guard start < place.maxX, let sweepMask = Self.sweepMask else { return }
         ctx.saveGState()
-        ctx.setBlendMode(.destinationIn)
-        ctx.drawLinearGradient(g, start: CGPoint(x: left - 6, y: 0), end: CGPoint(x: left + avail + 4, y: 0), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        ctx.clip(to: CGRect(x: start, y: 0, width: 18, height: bounds.height), mask: sweepMask)
+        lit()
         ctx.restoreGState()
     }
 

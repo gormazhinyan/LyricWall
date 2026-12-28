@@ -80,7 +80,7 @@ private struct AppleNowPlaying: View {
             }
             .lineLimit(1)
             if track.duration > 1 {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in timeBar }
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in timeBar }
             }
         }
     }
@@ -102,7 +102,6 @@ private struct AppleNowPlaying: View {
                     GeometryReader { geo in
                         Rectangle().fill(.white.opacity(0.85))
                             .frame(width: geo.size.width * now / track.duration)
-                            .animation(.linear(duration: 1), value: now)
                     }
                 }
                 .clipShape(Capsule())

@@ -142,6 +142,10 @@ enum CoverColors {
 }
 
 enum LockWallpaper {
+    private static let renderer = CIContext(options: [.cacheIntermediates: false])
+
+    private static func scaled(_ img: CGImage, side: Int) -> CGImage? { CoverColors.scaled(img, side: side) }
+
     static var folder: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("LyricWall", isDirectory: true)
@@ -173,16 +177,18 @@ enum LockWallpaper {
                                   space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
 
-        let ci = CIImage(cgImage: cover)
+        let shrink: CGFloat = 8
+        let part = CGRect(x: 0, y: 0, width: ceil(W / shrink), height: ceil(H / shrink))
+        let ci = CIImage(cgImage: scaled(cover, side: 256) ?? cover)
         let ext = ci.extent
-        let sc: CGFloat = max(W / ext.width, H / ext.height) * 1.2
+        let sc: CGFloat = max(part.width / ext.width, part.height / ext.height) * 1.2
         let scaledImg = ci.transformed(by: CGAffineTransform(scaleX: sc, y: sc))
-        let dx: CGFloat = (W - scaledImg.extent.width) / 2
-        let dy: CGFloat = (H - scaledImg.extent.height) / 2
+        let dx: CGFloat = (part.width - scaledImg.extent.width) / 2
+        let dy: CGFloat = (part.height - scaledImg.extent.height) / 2
         let moved = scaledImg.transformed(by: CGAffineTransform(translationX: dx, y: dy))
-        let blurred = moved.clampedToExtent().applyingGaussianBlur(sigma: 70).cropped(to: full)
-        let cictx = CIContext(options: nil)
-        if let bg = cictx.createCGImage(blurred, from: full) { ctx.draw(bg, in: full) }
+        let blurred = moved.clampedToExtent().applyingGaussianBlur(sigma: 70 / shrink).cropped(to: part)
+        ctx.interpolationQuality = .high
+        if let bg = renderer.createCGImage(blurred, from: part) { ctx.draw(bg, in: full) }
         ctx.setFillColor(CGColor(gray: 0, alpha: 0.38))
         ctx.fill(full)
 

@@ -223,7 +223,7 @@ final class NowPlaying: ObservableObject {
 
     private func poll() {
         let apps = NSWorkspace.shared.runningApplications
-        let running = Set(apps.compactMap { $0.bundleIdentifier })
+        let running = Dictionary(apps.compactMap { app in app.bundleIdentifier.map { ($0, app.processIdentifier) } }, uniquingKeysWith: { a, _ in a })
         let yandexPID = apps.first { $0.bundleIdentifier == YandexPlayback.bundleID }?.processIdentifier
         let list = players
         if !busy {
@@ -278,10 +278,25 @@ final class NowPlaying: ObservableObject {
         apply(result)
     }
 
-    nonisolated static func query(players: [PlayerDef], running: Set<String>) -> PollResult {
+    nonisolated static func query(players: [PlayerDef], running: [String: pid_t]) -> PollResult {
         var res = PollResult()
         var parts: [String] = []
-        for p in players where running.contains(p.bundleID) {
+        for p in players {
+            guard let pid = running[p.bundleID] else { continue }
+            do {
+                switch try PlayerEvents.ask(pid: pid, durationInMs: p.durationInMs) {
+                case .stopped:
+                    parts.append("\(p.name): " + tr("остановлен"))
+                case let .song(track, playing, position, at):
+                    res.candidates.append(Candidate(playerID: p.bundleID, track: track, playing: playing, position: position, at: at))
+                    parts.append("\(p.name): OK")
+                }
+                continue
+            } catch PlayerEvents.Failure.denied {
+                res.denied = true
+                parts.append("\(p.name): " + tr("нет доступа"))
+                continue
+            } catch {}
             let out = OSA.run(p.script, timeout: 30)
             let answeredAt = Date().addingTimeInterval(-0.02)
             if out.denied {

@@ -215,7 +215,7 @@ enum LyricsFinder {
         var req = URLRequest(url: url)
         req.timeoutInterval = 10
         req.httpShouldHandleCookies = false
-        req.setValue("LyricWall/5.1 (macOS wallpaper app)", forHTTPHeaderField: "User-Agent")
+        req.setValue("LyricWall/5.2 (macOS wallpaper app)", forHTTPHeaderField: "User-Agent")
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 429 || code >= 500 { throw URLError(.badServerResponse) }

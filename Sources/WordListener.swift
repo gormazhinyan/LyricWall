@@ -125,7 +125,7 @@ enum WordAligner {
         let p = Process()
         p.executableURL = tool
         p.arguments = [model.path, "small", wav.path, table.path, lang, "3"]
-        p.qualityOfService = .utility
+        p.qualityOfService = .background
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = FileHandle.nullDevice

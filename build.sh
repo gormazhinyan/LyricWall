@@ -9,7 +9,7 @@ if [ "$1" = "universal" ]; then ARCHS="arm64 x86_64"; else ARCHS="$(uname -m)"; 
 echo "Compiling for: $ARCHS"
 PIDS=()
 for arch in $ARCHS; do
-  swiftc -O -parse-as-library -swift-version 5 -target "$arch-apple-macos14.0" \
+  swiftc -j"$(sysctl -n hw.ncpu)" -O -parse-as-library -swift-version 5 -target "$arch-apple-macos14.0" \
     Sources/*.swift -o "$WORK/LyricWall-$arch" &
   PIDS+=($!)
 done
