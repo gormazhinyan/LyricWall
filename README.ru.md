@@ -1,14 +1,16 @@
 <div align="center">
 
-<img src="docs/hero.png" alt="LyricWall" width="100%">
+<img src="docs/hero.ru.png" alt="LyricWall на Mac, телефоне и телевизоре" width="100%">
 
 <br><br>
 
-![macOS](https://img.shields.io/badge/macOS-14%2B-8A5CF6?style=flat-square&logo=apple&logoColor=white) ![Swift](https://img.shields.io/badge/Swift-5-F05138?style=flat-square&logo=swift&logoColor=white) ![Metal](https://img.shields.io/badge/Metal-24%20сцены-E0457B?style=flat-square) ![Processors](https://img.shields.io/badge/Apple%20Silicon%20%7C%20Intel-3B2A6B?style=flat-square) ![Languages](https://img.shields.io/badge/EN%20%7C%20RU-FF8A5C?style=flat-square)
+![macOS](https://img.shields.io/badge/macOS-14%2B-8A5CF6?style=flat-square&logo=apple&logoColor=white) ![Android](https://img.shields.io/badge/Android-5.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white) ![Android Auto](https://img.shields.io/badge/Android%20Auto%20%7C%20TV-4C6EF5?style=flat-square&logo=androidauto&logoColor=white) ![Swift](https://img.shields.io/badge/Swift-5-F05138?style=flat-square&logo=swift&logoColor=white) ![Metal](https://img.shields.io/badge/Metal-24%20сцены-E0457B?style=flat-square) ![Processors](https://img.shields.io/badge/Apple%20Silicon%20%7C%20Intel-3B2A6B?style=flat-square) ![Languages](https://img.shields.io/badge/EN%20%7C%20RU-FF8A5C?style=flat-square)
 
-**Текст песни в такт музыке и живые обои для рабочего стола и Touch Bar**
+**Текст песни в такт музыке: живые обои и Touch Bar на Mac, приложение для телефона, машины и телевизора**
 
 [English](README.md) · Русский
+
+[Возможности](#что-умеет) · [Android, машина, ТВ](#телефон-машина-и-телевизор) · [Слова за голосом](#слова-идут-за-голосом) · [Сборка](#сборка)
 
 </div>
 
@@ -50,6 +52,28 @@ LyricWall узнаёт текущую песню из Spotify или Apple Music
 </td>
 </tr>
 </table>
+
+## Телефон, машина и телевизор
+
+<div align="center"><img src="docs/devices.ru.png" alt="LyricWall на Android TV, телефоне и магнитоле" width="100%"></div>
+
+Один файл на 0,6 МБ ставится на телефон, Android-магнитолу и Android TV, начиная с Android 5.0. Он узнаёт песню из любого плеера, который показывает её системе.
+
+- **Android Auto:** крупный текст на весь экран машины или строка в плеере рядом с картой.
+- **Android TV:** всё управляется с пульта.
+- **Плавность:** 60 кадров на Redmi Note 10S, в том числе в Android Auto. Если устройство не успевает, приложение само упрощает картинку.
+
+[Скачать APK](https://github.com/gormazhinyan/LyricWall/releases/latest) · [Установка и Android Auto](Android/README.ru.md)
+
+| | Mac | Android |
+|---|:---:|:---:|
+| Текст по строкам и словам | ✓ | ✓ |
+| Точное время слов из LRCLIB | ✓ | ✓ |
+| Время слов по звуку песни | ✓ | — |
+| Свой файл `.lrc` или `.txt` | ✓ | ✓, кроме ТВ |
+| Стили текста | 46 | 3 |
+| Обои, Touch Bar, заставка, клипы | ✓ | — |
+| Android Auto | — | ✓ |
 
 ## Слова идут за голосом
 
@@ -182,6 +206,7 @@ open LyricWall.app
 - Текст на Touch Bar использует закрытый интерфейс macOS, Apple может его изменить.
 - Если включена обложка на экране блокировки, LyricWall меняет системные обои и возвращает твои при выходе. После принудительного завершения открой его и закрой обычным способом.
 - Не у всех песен есть текст с таймингом.
+- С двумя экранами обои видны на обоих, а текст только на главном.
 - В клип попадает весь звук Mac, включая уведомления.
 - Вертикальный клип вырезает середину экрана, поэтому для него лучше стиль с текстом по центру.
 

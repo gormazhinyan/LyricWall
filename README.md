@@ -1,14 +1,16 @@
 <div align="center">
 
-<img src="docs/hero.png" alt="LyricWall" width="100%">
+<img src="docs/hero.png" alt="LyricWall on a Mac, a phone and a TV" width="100%">
 
 <br><br>
 
-![macOS](https://img.shields.io/badge/macOS-14%2B-8A5CF6?style=flat-square&logo=apple&logoColor=white) ![Swift](https://img.shields.io/badge/Swift-5-F05138?style=flat-square&logo=swift&logoColor=white) ![Metal](https://img.shields.io/badge/Metal-24%20scenes-E0457B?style=flat-square) ![Processors](https://img.shields.io/badge/Apple%20Silicon%20%7C%20Intel-3B2A6B?style=flat-square) ![Languages](https://img.shields.io/badge/EN%20%7C%20RU-FF8A5C?style=flat-square)
+![macOS](https://img.shields.io/badge/macOS-14%2B-8A5CF6?style=flat-square&logo=apple&logoColor=white) ![Android](https://img.shields.io/badge/Android-5.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white) ![Android Auto](https://img.shields.io/badge/Android%20Auto%20%7C%20TV-4C6EF5?style=flat-square&logo=androidauto&logoColor=white) ![Swift](https://img.shields.io/badge/Swift-5-F05138?style=flat-square&logo=swift&logoColor=white) ![Metal](https://img.shields.io/badge/Metal-24%20scenes-E0457B?style=flat-square) ![Processors](https://img.shields.io/badge/Apple%20Silicon%20%7C%20Intel-3B2A6B?style=flat-square) ![Languages](https://img.shields.io/badge/EN%20%7C%20RU-FF8A5C?style=flat-square)
 
-**Synced lyrics and live wallpaper for the Mac desktop and Touch Bar**
+**Lyrics that move with the music: live wallpaper and Touch Bar on the Mac, an app for your phone, car and TV**
 
 English · [Русский](README.ru.md)
+
+[What it does](#what-it-does) · [Android, car, TV](#phone-car-and-tv) · [Words follow the voice](#words-follow-the-voice) · [Build](#build)
 
 </div>
 
@@ -50,6 +52,28 @@ Turn the lyrics or a video into a screen saver, and record clips with sound: 10,
 </td>
 </tr>
 </table>
+
+## Phone, car and TV
+
+<div align="center"><img src="docs/devices.png" alt="LyricWall on Android TV, a phone and a car head unit" width="100%"></div>
+
+One 0.6 MB file installs on a phone, an Android head unit or Android TV, starting with Android 5.0. It follows any player that shows its song to the system.
+
+- **Android Auto:** large lyrics across the car screen, or a line in the player next to the map.
+- **Android TV:** works entirely from the remote.
+- **Smoothness:** 60 fps on a Redmi Note 10S, including in Android Auto. If a device cannot keep up, the app simplifies the picture by itself.
+
+[Download the APK](https://github.com/gormazhinyan/LyricWall/releases/latest) · [Setup and Android Auto](Android/README.md)
+
+| | Mac | Android |
+|---|:---:|:---:|
+| Lyrics by line and word | ✓ | ✓ |
+| Exact word timing from LRCLIB | ✓ | ✓ |
+| Word timing from the song's sound | ✓ | — |
+| Your own `.lrc` or `.txt` file | ✓ | ✓, except TV |
+| Lyrics styles | 46 | 3 |
+| Wallpaper, Touch Bar, screen saver, clips | ✓ | — |
+| Android Auto | — | ✓ |
 
 ## Words follow the voice
 
